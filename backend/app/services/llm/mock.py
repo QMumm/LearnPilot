@@ -34,10 +34,15 @@ def _chunks(ctx: dict) -> list[dict]:
 
 def _swappable_sentence(sentences: list[str], terms: list[str]) -> tuple[str, str] | None:
     for sentence in sentences:
-        for term in terms:
+        for term in sorted(terms, key=len, reverse=True):
             if term in sentence and len(sentence) <= 160:
                 return sentence, term
     return None
+
+
+def _terms_in(sentence: str, terms: list[str]) -> list[str]:
+    """A chunk keyword is usable only in a fact that actually contains it."""
+    return [term for term in terms if term and term in sentence]
 
 
 def _numbers_in(text: str) -> list[str]:
@@ -182,13 +187,15 @@ class MockProvider:
         terms = [t for t in extract_terms(text, top_n=12) if len(t) >= 2]
         sentence = sentences[variant_index % len(sentences)]
 
-        if not terms:
-            if qtype in {"short", "calc"}:
-                return self._free_response_question(
-                    qtype, kp_name, sentences, text, difficulty
-                )
-            # no mineable term: fall back to a true/false over the sentence
-            return self._truefalse_question(sentence, terms, term_pool, kp_name, difficulty, rng)
+        if qtype in {"single", "fill"}:
+            # Keep the chosen fact and the keyword paired. The longest keyword
+            # in a chunk may belong to an entirely different sentence.
+            offset = variant_index % len(sentences)
+            pair = _swappable_sentence(sentences[offset:] + sentences[:offset], terms)
+            if pair is None:
+                return None
+            sentence, term = pair
+            terms = [term]
 
         if qtype == "single":
             return self._single_question(sentence, terms, term_pool, kp_name, difficulty, rng)
@@ -209,8 +216,11 @@ class MockProvider:
             picked.append(f"与本段无关的另一概念{len(picked) + 1}")
         return picked
 
-    def _single_question(self, sentence, terms, term_pool, kp_name, difficulty, rng) -> dict:
-        term = max(terms, key=len)
+    def _single_question(self, sentence, terms, term_pool, kp_name, difficulty, rng) -> dict | None:
+        candidates = _terms_in(sentence, terms)
+        if not candidates:
+            return None
+        term = max(candidates, key=len)
         cloze = sentence.replace(term, "＿＿＿＿", 1)
         options = [term] + self._distractors(term, term_pool, 3, rng)
         rng.shuffle(options)
@@ -230,17 +240,30 @@ class MockProvider:
             "kp_names": [kp_name],
         }
 
-    def _multiple_question(self, sentences, terms, term_pool, kp_name, difficulty, rng) -> dict:
-        true_items = [truncate(s, 46) for s in sentences[:2]]
-        while len(true_items) < 2:
-            true_items.append(f"「{kp_name}」是本部分的核心概念之一")
+    def _multiple_question(self, sentences, terms, term_pool, kp_name, difficulty, rng) -> dict | None:
+        facts = []
+        for sentence in dict.fromkeys(sentences):
+            candidates = _terms_in(sentence, terms)
+            if candidates:
+                facts.append((sentence, max(candidates, key=len)))
+            if len(facts) == 2:
+                break
+        if len(facts) < 2:
+            return None
+        # Keep complete source facts: truncating before replacement can remove
+        # the keyword and turn an unchanged true option into a false one.
+        true_items = [sentence for sentence, _term in facts]
         false_items = []
-        for base in true_items:
-            if terms:
-                broken = base.replace(terms[0], self._distractors(terms[0], term_pool, 1, rng)[0], 1)
-                false_items.append(truncate(broken, 46))
+        used = set(true_items)
+        for base, term in facts:
+            for replacement in self._distractors(term, term_pool, 3, rng):
+                broken = base.replace(term, replacement, 1)
+                if broken not in used:
+                    false_items.append(broken)
+                    used.add(broken)
+                    break
             else:
-                false_items.append("该结论在任何条件下都成立")
+                return None
         options = true_items + false_items
         indexed = list(enumerate(options))
         rng.shuffle(indexed)
@@ -260,8 +283,9 @@ class MockProvider:
         }
 
     def _truefalse_question(self, sentence, terms, term_pool, kp_name, difficulty, rng) -> dict:
-        make_false = rng.random() < 0.5 and bool(terms)
         statement = truncate(sentence, 150)
+        terms = _terms_in(statement, terms)
+        make_false = rng.random() < 0.5 and bool(terms)
         if make_false:
             term = max(terms, key=len) if terms else None
             if term:
@@ -286,16 +310,23 @@ class MockProvider:
             "kp_names": [kp_name],
         }
 
-    def _fill_question(self, sentence, terms, kp_name, difficulty) -> dict:
-        term = max(terms, key=len)
+    def _fill_question(self, sentence, terms, kp_name, difficulty) -> dict | None:
+        candidates = _terms_in(sentence, terms)
+        if not candidates:
+            return None
+        term = max(candidates, key=len)
         cloze = sentence.replace(term, "＿＿＿＿", 1)
         numbers = _numbers_in(sentence)
         blanks = [[term]]
         if numbers and term not in numbers[0] and len(cloze) < 140:
             target = numbers[0]
             if target in cloze:
+                number_first = cloze.index(target) < cloze.index("＿＿＿＿")
                 cloze = cloze.replace(target, "＿＿＿＿", 1)
-                blanks.append([target])
+                if number_first:
+                    blanks.insert(0, [target])
+                else:
+                    blanks.append([target])
         return {
             "type": "fill",
             "stem": f"根据资料补全空白处（{len(blanks)} 空）：\n{truncate(cloze, MAX_STEM)}",

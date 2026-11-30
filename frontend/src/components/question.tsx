@@ -287,7 +287,7 @@ export function AnswerFeedback({
   answer,
 }: {
   question: QuestionDetail;
-  answer: { is_correct: boolean | null; score: number | null; feedback: Record<string, unknown>; needs_review: boolean; grading_source: string };
+  answer: { response: Record<string, unknown>; is_correct: boolean | null; score: number | null; feedback: Record<string, unknown>; needs_review: boolean; grading_source: string };
 }) {
   const feedback = answer.feedback ?? {};
   const hits = Array.isArray(feedback.rubric_hits)
@@ -319,7 +319,7 @@ export function AnswerFeedback({
         <div>
           <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">你的作答</p>
           <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-soft">
-            {studentAnswerText(question, answer as never)}
+            {studentAnswerText(question, answer.response)}
           </p>
         </div>
         <div>

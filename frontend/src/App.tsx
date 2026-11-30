@@ -9,6 +9,7 @@ import { ExamResultPage } from "./pages/ExamResult";
 import { ExamsPage } from "./pages/Exams";
 import { MaterialDetailPage } from "./pages/MaterialDetail";
 import { MaterialsPage } from "./pages/Materials";
+import { ReviewsPage, ReviewSessionPage } from "./pages/Reviews";
 import { NotFoundPage, SettingsPage } from "./pages/Settings";
 import { TrainingPage } from "./pages/Training";
 import { TrainingSessionPage } from "./pages/TrainingSession";
@@ -27,6 +28,8 @@ export default function App() {
         <Route path="attempts/:attemptId/play" element={<ExamPlayerPage />} />
         <Route path="attempts/:attemptId/report" element={<ExamResultPage />} />
         <Route path="weakness" element={<WeaknessPage />} />
+        <Route path="reviews" element={<ReviewsPage />} />
+        <Route path="reviews/:id" element={<ReviewSessionPage />} />
         <Route path="training" element={<TrainingPage />} />
         <Route path="training/:id" element={<TrainingSessionPage />} />
         <Route path="settings" element={<SettingsPage />} />

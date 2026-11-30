@@ -181,7 +181,7 @@ export function TrainingSessionPage() {
       {showSummary ? (
         <TrainingSummary data={data} onRestart={() => setCursor(0)} />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1fr_240px]">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_240px]">
           <div>
             {!item ? (
               <Card className="p-8">

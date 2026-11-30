@@ -17,6 +17,8 @@ const ROUTES = [
   "/attempts/missing/play",
   "/attempts/missing/report",
   "/weakness",
+  "/reviews",
+  "/reviews/missing",
   "/training",
   "/training/missing",
   "/settings",

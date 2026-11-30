@@ -1,5 +1,19 @@
-import { Check, Cpu, Plus, RefreshCw, Settings as SettingsIcon, Sparkles, Trash, WifiOff } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  Compass,
+  Cpu,
+  FileText,
+  Home,
+  Plus,
+  RefreshCw,
+  Settings as SettingsIcon,
+  Sparkles,
+  Trash,
+  WifiOff,
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import {
   useCreateSubject,
@@ -83,7 +97,7 @@ export function SettingsPage() {
         description="配置 AI 提供方与密钥。未配置密钥时会自动使用离线模拟引擎，完整流程依然可用。"
       />
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-5">
           <Card className="p-5">
             <SectionTitle
@@ -332,14 +346,29 @@ export function SettingsPage() {
 
 export function NotFoundPage() {
   return (
-    <Card className="p-10 text-center">
-      <p className="font-serif-cn text-[22px] text-ink">页面不存在</p>
-      <p className="mt-2 text-[13px] text-muted">这个地址可能已经失效。</p>
-      <div className="mt-5 flex justify-center">
-        <Button variant="primary" onClick={() => (window.location.href = "/")}>
-          回到总览
-        </Button>
-      </div>
-    </Card>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="走错路了"
+        icon={<Compass size={12} />}
+        title="页面不存在"
+        description="这个地址可能已经失效，或者链接里的编号不完整。"
+      />
+      <Card className="p-8">
+        <p className="text-[13px] leading-relaxed text-ink-soft">
+          可以从左侧导航回到任意模块；如果你原本想查看某份试卷或某道错题，最新的记录都在下面的入口里。
+        </p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Link to="/" className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-[13px] font-medium text-paper transition-colors hover:bg-ink/90">
+            <Home size={14} /> 回到总览
+          </Link>
+          <Link to="/exams" className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-4 py-2 text-[13px] text-ink transition-colors hover:border-ink/30">
+            <FileText size={14} /> 我的试卷
+          </Link>
+          <Link to="/reviews" className="inline-flex items-center gap-1.5 rounded-md border border-line bg-paper px-4 py-2 text-[13px] text-ink transition-colors hover:border-ink/30">
+            <BookOpen size={14} /> 错题本
+          </Link>
+        </div>
+      </Card>
+    </div>
   );
 }

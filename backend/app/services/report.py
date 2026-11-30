@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import func, select
 
-from ..constants import QUESTION_TYPE_LABELS
+from ..constants import ATTEMPT_IN_PROGRESS, QUESTION_TYPE_LABELS
 from ..db import db_session
 from ..models import (
     Answer,
@@ -17,11 +17,17 @@ from ..models import (
 )
 
 
+class ReportNotReadyError(ValueError):
+    """An active attempt cannot reveal reference answers."""
+
+
 def build_attempt_report(attempt_id: str) -> dict:
     with db_session() as session:
         attempt = session.get(ExamAttempt, attempt_id)
         if attempt is None:
             raise ValueError("作答记录不存在")
+        if attempt.status == ATTEMPT_IN_PROGRESS:
+            raise ReportNotReadyError("交卷后才能查看答案与解析")
         exam = session.get(Exam, attempt.exam_id)
         if exam is None:
             raise ValueError("试卷不存在")

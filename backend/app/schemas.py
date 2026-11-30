@@ -139,6 +139,58 @@ class QuestionDetail(QuestionOut):
     source_chunk_ids: list[str] = Field(default_factory=list)
 
 
+class ReviewCardOut(ApiModel):
+    id: str
+    subject_id: str
+    source_attempt_id: str
+    exam_title: str
+    question: QuestionOut
+    previous_response: dict = Field(default_factory=dict)
+    wrong_count: int
+    review_count: int
+    streak: int
+    interval_days: int
+    status: Literal["active", "mastered"]
+    due_at: UtcDatetime
+    last_reviewed_at: UtcDatetime | None
+    kp_names: list[str] = Field(default_factory=list)
+
+
+class ReviewStats(ApiModel):
+    total: int = 0
+    active: int = 0
+    due: int = 0
+    mastered: int = 0
+
+
+class ReviewList(ApiModel):
+    items: list[ReviewCardOut]
+    total: int
+    page: int
+    page_size: int
+    stats: ReviewStats
+
+
+class ReviewEventOut(ApiModel):
+    id: str
+    response: dict
+    score: float
+    is_correct: bool
+    feedback: dict
+    created_at: UtcDatetime
+
+
+class ReviewCardDetail(ReviewCardOut):
+    question: QuestionDetail
+    previous_feedback: dict = Field(default_factory=dict)
+    history: list[ReviewEventOut] = Field(default_factory=list)
+
+
+class ReviewAnswerIn(BaseModel):
+    response: dict[str, Any]
+    expected_review_count: int = Field(ge=0)
+
+
 class ExamOut(ApiModel):
     id: str
     subject_id: str

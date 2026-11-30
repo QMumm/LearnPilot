@@ -13,6 +13,10 @@ import type {
   Material,
   MaterialDetail,
   QuestionDetail,
+  ReviewAnswerResult,
+  ReviewCardDetail,
+  ReviewFilters,
+  ReviewList,
   StatsOverview,
   Subject,
   TrainingSession,
@@ -139,6 +143,22 @@ export const api = {
     request<Attempt>(`/attempts/${attemptId}/answers/${questionId}/grade`, {
       method: "POST",
       body: JSON.stringify({ score, feedback }),
+    }),
+
+  // ── mistake notebook & spaced review ───────────────────
+  reviews: (subjectId: string, filters: ReviewFilters = {}) =>
+    request<ReviewList>(`/reviews${query({
+      subject_id: subjectId,
+      status: filters.status ?? "due",
+      query: filters.query,
+      page: String(filters.page ?? 1),
+      page_size: String(filters.page_size ?? 20),
+    })}`),
+  reviewCard: (id: string) => request<ReviewCardDetail>(`/reviews/${id}`),
+  answerReview: (id: string, response: Record<string, unknown>, expectedReviewCount: number) =>
+    request<ReviewAnswerResult>(`/reviews/${id}/answer`, {
+      method: "POST",
+      body: JSON.stringify({ response, expected_review_count: expectedReviewCount }),
     }),
 
   // ── diagnostics & training ─────────────────────────────

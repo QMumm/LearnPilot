@@ -131,6 +131,60 @@ export interface Answer {
   feedback: Record<string, unknown>;
 }
 
+export type ReviewStatus = "due" | "active" | "mastered" | "all";
+
+export interface ReviewCard {
+  id: string;
+  subject_id: string;
+  source_attempt_id: string;
+  exam_title: string;
+  question: Question;
+  previous_response: Record<string, unknown>;
+  wrong_count: number;
+  review_count: number;
+  streak: number;
+  interval_days: number;
+  status: "active" | "mastered";
+  due_at: string;
+  last_reviewed_at: string | null;
+  kp_names: string[];
+}
+
+export interface ReviewHistoryItem {
+  id: string;
+  response: Record<string, unknown>;
+  score: number;
+  is_correct: boolean;
+  feedback: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ReviewCardDetail extends Omit<ReviewCard, "question"> {
+  question: QuestionDetail;
+  previous_feedback: Record<string, unknown>;
+  history: ReviewHistoryItem[];
+}
+
+export interface ReviewList {
+  items: ReviewCard[];
+  total: number;
+  page: number;
+  page_size: number;
+  stats: { total: number; active: number; due: number; mastered: number };
+}
+
+export interface ReviewFilters {
+  status?: ReviewStatus;
+  query?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface ReviewAnswerResult {
+  card: ReviewCardDetail;
+  answer: Answer;
+}
+
 export interface ExamDetail extends Exam {
   questions: Question[];
   kp_names: string[];

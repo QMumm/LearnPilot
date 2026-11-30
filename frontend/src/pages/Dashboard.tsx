@@ -12,7 +12,7 @@ import {
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { useDiagnostics, useExams, useOverview } from "../api/queries";
+import { useDiagnostics, useExams, useOverview, useReviews } from "../api/queries";
 import type { Exam } from "../api/types";
 import { BarList, CoverageMeter, MasteryBar, ScoreRing } from "../components/charts";
 import { PageHeader, SectionTitle } from "../components/layout";
@@ -92,6 +92,7 @@ export function DashboardPage() {
   const overview = useOverview();
   const exams = useExams(subject?.id);
   const diagnostics = useDiagnostics(subject?.id);
+  const reviews = useReviews(subject?.id, { status: "due", page_size: 1 });
 
   const weakest = diagnostics.data?.weakest ?? overview.data?.weakest ?? [];
   const tags = useMemo(() => {
@@ -116,6 +117,9 @@ export function DashboardPage() {
         icon={<Sparkles size={12} />}
         actions={
           <>
+            <Button icon={<BookOpen size={15} />} onClick={() => navigate("/reviews")}>
+              错题复习{reviews.data ? ` · ${reviews.data.stats.due} 题到期` : ""}
+            </Button>
             <Button
               variant="secondary"
               icon={<Upload size={15} />}

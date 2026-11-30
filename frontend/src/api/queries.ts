@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 import { api } from "./client";
-import type { ExamCreatePayload } from "./types";
+import type { ExamCreatePayload, ReviewFilters } from "./types";
 
 export const qk = {
   subjects: ["subjects"] as const,
@@ -21,6 +21,9 @@ export const qk = {
   diagnostics: (subjectId: string) => ["diagnostics", subjectId] as const,
   trainings: (subjectId?: string) => ["trainings", subjectId ?? "all"] as const,
   training: (id: string) => ["training", id] as const,
+  reviews: (subjectId?: string, filters: ReviewFilters = {}) =>
+    ["reviews", subjectId ?? "all", filters.status ?? "due", filters.query ?? "", filters.page ?? 1, filters.page_size ?? 20] as const,
+  review: (id: string) => ["review", id] as const,
 };
 
 function invalidate(qc: QueryClient, keys: ReadonlyArray<readonly unknown[]>) {
@@ -44,7 +47,7 @@ export function useDeleteSubject() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.deleteSubject,
-    onSuccess: () => invalidate(qc, [qk.subjects, qk.overview, qk.materials(), qk.exams()]),
+    onSuccess: () => invalidate(qc, [qk.subjects, qk.overview, qk.materials(), qk.exams(), ["reviews"], ["review"]]),
   });
 }
 
@@ -178,7 +181,7 @@ export function useDeleteExam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.deleteExam,
-    onSuccess: () => invalidate(qc, [qk.exams(), qk.overview]),
+    onSuccess: () => invalidate(qc, [qk.exams(), qk.overview, ["reviews"], ["review"]]),
   });
 }
 
@@ -186,7 +189,7 @@ export function useRegenerateExam() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.regenerateExam,
-    onSuccess: (data) => invalidate(qc, [qk.exam(data.id), qk.exams()]),
+    onSuccess: (data) => invalidate(qc, [qk.exam(data.id), qk.exams(), ["reviews"], ["review"]]),
   });
 }
 
@@ -242,7 +245,7 @@ export function useSubmitAttempt() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.submitAttempt,
-    onSuccess: (_data, attemptId) => invalidate(qc, [qk.attempt(attemptId), qk.overview]),
+    onSuccess: (_data, attemptId) => invalidate(qc, [qk.attempt(attemptId), qk.overview, ["reviews"], ["diagnostics"]]),
   });
 }
 
@@ -276,6 +279,45 @@ export function useManualGrade() {
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: qk.report(vars.attemptId) });
       void qc.invalidateQueries({ queryKey: qk.attempt(vars.attemptId) });
+      invalidate(qc, [["reviews"], ["review"], ["diagnostics"], qk.overview]);
+    },
+  });
+}
+
+// ── mistake notebook & spaced review ──────────────────────
+export function useReviews(subjectId?: string, filters: ReviewFilters = {}) {
+  return useQuery({
+    queryKey: qk.reviews(subjectId, filters),
+    queryFn: () => api.reviews(subjectId!, filters),
+    enabled: Boolean(subjectId),
+    refetchInterval: 30000,
+  });
+}
+
+export function useReviewCard(id?: string) {
+  return useQuery({
+    queryKey: qk.review(id ?? ""),
+    queryFn: () => api.reviewCard(id!),
+    enabled: Boolean(id),
+    retry: false,
+    refetchInterval: 30000,
+  });
+}
+
+export function useAnswerReview() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, response, expectedReviewCount }: {
+      id: string;
+      response: Record<string, unknown>;
+      expectedReviewCount: number;
+    }) => api.answerReview(id, response, expectedReviewCount),
+    onSuccess: (data) => {
+      qc.setQueryData(qk.review(data.card.id), data.card);
+      invalidate(qc, [["reviews"], qk.diagnostics(data.card.subject_id), qk.overview]);
+    },
+    onError: (_error, variables) => {
+      invalidate(qc, [qk.review(variables.id), ["reviews"]]);
     },
   });
 }

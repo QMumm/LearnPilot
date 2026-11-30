@@ -11,6 +11,7 @@ from ..constants import (
     ATTEMPT_GRADED,
     ATTEMPT_GRADING,
     ATTEMPT_GRADING_FAILED,
+    ATTEMPT_IN_PROGRESS,
     ATTEMPT_SUBMITTED,
     ERROR_TAGS,
     GRADING_SOURCE_AI,
@@ -192,14 +193,21 @@ def submit_attempt(attempt_id: str) -> dict:
         attempt = session.get(ExamAttempt, attempt_id)
         if attempt is None:
             raise ValueError("作答记录不存在")
-        if attempt.status in {ATTEMPT_GRADED}:
+        if attempt.status in {ATTEMPT_GRADED, ATTEMPT_GRADING, ATTEMPT_SUBMITTED}:
             return {"status": attempt.status, "needs_ai": False}
+        if attempt.status == ATTEMPT_GRADING_FAILED:
+            attempt.status = ATTEMPT_GRADING
+            attempt.grading_error = ""
+            session.add(attempt)
+            return {"status": attempt.status, "needs_ai": True}
+        if attempt.status != ATTEMPT_IN_PROGRESS:
+            raise ValueError("当前作答状态不能交卷")
         exam = session.get(Exam, attempt.exam_id)
         if exam is None:
             raise ValueError("试卷不存在")
         questions = {
             question.id: question
-            for question in session.scalars(select(Question).where(Question.exam_id == exam.id))
+            for question in session.scalars(select(Question).where(Question.exam_id == exam.id).order_by(Question.ordinal))
         }
         attempt.status = ATTEMPT_SUBMITTED
         attempt.grading_status = "partial"
@@ -211,26 +219,23 @@ def submit_attempt(attempt_id: str) -> dict:
         auto_grade_objective(session, attempt, questions)
         session.flush()
         recalc_totals(session, attempt, questions)
-        has_subjective = any(q.type in SUBJECTIVE_TYPES for q in questions.values())
-        attempt.status = ATTEMPT_GRADING if has_subjective else ATTEMPT_GRADED
-        if not has_subjective:
-            attempt.grading_status = "done"
-            attempt.graded_at = utcnow()
+        # Every paper needs the final mastery/diagnosis pass, including papers
+        # that contain only objective questions.
+        attempt.status = ATTEMPT_GRADING
         session.add(attempt)
-        return {"status": attempt.status, "needs_ai": has_subjective}
+        return {"status": attempt.status, "needs_ai": True}
 
 
 def recalc_totals(session, attempt: ExamAttempt, questions: dict[str, Question]) -> None:  # noqa: ANN001
     answers = list(session.scalars(select(Answer).where(Answer.attempt_id == attempt.id)))
     score = 0.0
-    max_score = 0.0
+    max_score = sum(float(question.points or 0) for question in questions.values())
     correct = 0
     graded = 0
     for answer in answers:
         question = questions.get(answer.question_id)
         if question is None:
             continue
-        max_score += float(question.points or 0)
         if answer.score is not None:
             score += float(answer.score)
             graded += 1
@@ -269,7 +274,7 @@ def _run_grade_attempt(attempt_id: str, report: Progress) -> None:
             raise ValueError("试卷不存在")
         questions = {
             question.id: question
-            for question in session.scalars(select(Question).where(Question.exam_id == exam.id))
+            for question in session.scalars(select(Question).where(Question.exam_id == exam.id).order_by(Question.ordinal))
         }
         answers = {
             answer.question_id: answer
@@ -286,6 +291,8 @@ def _run_grade_attempt(attempt_id: str, report: Progress) -> None:
     for index, question_id in enumerate(subjective):
         question = questions[question_id]
         answer = answers.get(question_id)
+        if answer is not None and answer.score is not None and not answer.needs_review:
+            continue
         report(10 + int(60 * index / max(1, len(subjective))), "评分", f"AI 正在评分：{truncate(question.stem, 18)}")
         if answer is None or not _has_response(answer.response_json):
             with db_session() as session:
@@ -326,16 +333,7 @@ def _run_grade_attempt(attempt_id: str, report: Progress) -> None:
         attempt = session.get(ExamAttempt, attempt_id)
         assert attempt is not None
         answers = list(session.scalars(select(Answer).where(Answer.attempt_id == attempt.id)))
-        recalc_totals(session, attempt, questions)
-        attempt.status = ATTEMPT_GRADED
-        complete = all(
-            answer.score is not None and not answer.needs_review for answer in answers
-        ) and len(answers) >= len(questions)
-        attempt.grading_status = "done" if complete else "partial"
-        attempt.graded_at = utcnow()
-        attempt.grading_error = ""
-        session.add(attempt)
-        _update_mastery(session, subject_id, questions, answers)
+        _recompute_attempt_and_mastery(session, attempt, questions, answers)
 
     report(84, "诊断", "AI 正在分析错题原因…")
 
@@ -496,12 +494,75 @@ def _update_mastery(session, subject_id: str, questions: dict[str, Question], an
     by_question = {answer.question_id: answer for answer in answers}
     for question_id, question in questions.items():
         answer = by_question.get(question_id)
-        if answer is None or answer.score is None:
+        if answer is None or answer.score is None or answer.needs_review:
+            continue
+        feedback = dict(answer.ai_feedback_json or {})
+        if feedback.get("_mastery_legacy_preserved"):
             continue
         points = float(question.points or 0) or 1.0
         ratio = max(0.0, min(1.0, float(answer.score) / points))
-        for kp_id in question.kp_ids_json or []:
-            bump_mastery(session, subject_id, kp_id, ratio)
+        applied = dict(feedback.get("_mastery_applied") or {})
+        for kp_id in dict.fromkeys(question.kp_ids_json or []):
+            prior = applied.get(kp_id)
+            if prior is None:
+                bump_mastery(session, subject_id, kp_id, ratio)
+                row = session.scalar(select(Mastery).where(
+                    Mastery.subject_id == subject_id, Mastery.kp_id == kp_id,
+                ))
+                if row is not None:
+                    applied[kp_id] = {"ratio": ratio, "sample": row.attempts}
+            elif float(prior["ratio"]) != ratio:
+                # Correct the existing EMA sample without counting a second
+                # attempt or discarding later training/review observations.
+                row = session.scalar(select(Mastery).where(
+                    Mastery.subject_id == subject_id, Mastery.kp_id == kp_id,
+                ))
+                if row is None:
+                    continue
+                sample = int(prior["sample"])
+                old_ratio = float(prior["ratio"])
+                delta = (ratio - old_ratio) * 100 * (1.0 if sample == 1 else 0.3)
+                elapsed = max(0, int(row.attempts) - sample)
+                row.score = round(max(0.0, min(100.0, float(row.score) + delta * 0.7 ** elapsed)), 1)
+                row.correct = max(0, int(row.correct) + int(ratio >= 0.6) - int(old_ratio >= 0.6))
+                trend = [dict(item) for item in (row.trend_json or [])]
+                first_sample = int(row.attempts) - len(trend) + 1
+                for index, item in enumerate(trend):
+                    sequence = first_sample + index
+                    if sequence >= sample:
+                        item["s"] = round(max(0.0, min(100.0, float(item["s"]) + delta * 0.7 ** (sequence - sample))), 1)
+                row.trend_json = trend
+                session.add(row)
+                applied[kp_id] = {"ratio": ratio, "sample": sample}
+        feedback["_mastery_applied"] = applied
+        answer.ai_feedback_json = feedback
+        session.add(answer)
+
+
+def _recompute_attempt_and_mastery(
+    session, attempt: ExamAttempt, questions: dict[str, Question], answers: list[Answer],  # noqa: ANN001
+) -> None:
+    """Finalize scores once and keep corrections consistent with learning data."""
+    from .review import sync_attempt_reviews
+
+    recalc_totals(session, attempt, questions)
+    complete = len(answers) >= len(questions) and all(
+        answer.score is not None and not answer.needs_review for answer in answers
+    )
+    attempt.status = ATTEMPT_GRADED
+    attempt.grading_status = "done" if complete else "partial"
+    attempt.graded_at = utcnow()
+    attempt.grading_error = ""
+    session.add(attempt)
+    _update_mastery(session, _subject_id(session, attempt), questions, answers)
+    sync_attempt_reviews(session, attempt, questions, answers)
+
+
+def _subject_id(session, attempt: ExamAttempt) -> str:  # noqa: ANN001
+    exam = session.get(Exam, attempt.exam_id)
+    if exam is None:
+        raise ValueError("试卷不存在")
+    return exam.subject_id
 
 
 def _diagnose(
@@ -516,7 +577,7 @@ def _diagnose(
     wrong = 0
     for index, (question_id, question) in enumerate(questions.items()):
         answer = answers.get(question_id)
-        if answer is None or answer.is_correct:
+        if answer is None or answer.is_correct or answer.needs_review:
             continue
         wrong += 1
         response_text = _response_text(answer.response_json)
@@ -541,6 +602,14 @@ def _diagnose(
         )
 
     if wrong == 0:
+        if any(answer.needs_review for answer in answers.values()):
+            return {
+                "headline": "已完成可自动评分的题目，其余题目待人工补分。",
+                "overall": f"当前 {attempt.score}/{attempt.max_score} 分。",
+                "per_question": [],
+                "advice": ["请为待复核题目补分，完成后再查看完整诊断。"],
+                "source": "rule",
+            }
         return {
             "headline": "全部答对，这部分的掌握已经比较稳固。",
             "overall": f"本卷 {attempt.score}/{attempt.max_score} 分，没有失分题。",
@@ -642,7 +711,7 @@ def _write_error_tags(
             continue
         question_id, question = ordered[index]
         answer = answers.get(question_id)
-        if answer is None:
+        if answer is None or answer.is_correct is not False or answer.needs_review:
             continue
         tag = str(item.get("primary_tag") or "")
         if tag not in ERROR_TAGS:
@@ -662,9 +731,21 @@ def apply_manual_grade(attempt_id: str, question_id: str, score: float, feedback
         attempt = session.get(ExamAttempt, attempt_id)
         if attempt is None:
             raise ValueError("作答记录不存在")
+        if attempt.status not in {ATTEMPT_GRADED, ATTEMPT_GRADING_FAILED}:
+            raise ValueError("请等待交卷评分完成后再手动补分")
         question = session.get(Question, question_id)
-        if question is None:
-            raise ValueError("题目不存在")
+        if question is None or question.exam_id != attempt.exam_id:
+            raise ValueError("题目不属于该试卷")
+        # Pre-upgrade answers lack their original EMA sample positions. Keep
+        # their aggregate mastery unchanged rather than replaying the paper or
+        # guessing which historical observation to replace. Newly resolved
+        # pending answers still contribute their first confirmed sample.
+        for historical in session.scalars(select(Answer).where(Answer.attempt_id == attempt_id)):
+            previous = dict(historical.ai_feedback_json or {})
+            if historical.score is not None and not historical.needs_review and not previous.get("_mastery_applied"):
+                previous["_mastery_legacy_preserved"] = True
+                historical.ai_feedback_json = previous
+                session.add(historical)
         answer = session.scalar(
             select(Answer).where(Answer.attempt_id == attempt_id, Answer.question_id == question_id)
         )
@@ -686,12 +767,23 @@ def apply_manual_grade(attempt_id: str, question_id: str, score: float, feedback
 
         questions = {
             question.id: question
-            for question in session.scalars(select(Question).where(Question.exam_id == attempt.exam_id))
+            for question in session.scalars(select(Question).where(Question.exam_id == attempt.exam_id).order_by(Question.ordinal))
         }
-        recalc_totals(session, attempt, questions)
-        attempt.status = ATTEMPT_GRADED
-        attempt.grading_status = "done"
-        attempt.graded_at = utcnow()
+        answers = list(session.scalars(select(Answer).where(Answer.attempt_id == attempt_id)))
+        _recompute_attempt_and_mastery(session, attempt, questions, answers)
+        by_question = {answer.question_id: answer for answer in answers}
+        kp_names = {kp.id: kp.name for kp in session.scalars(
+            select(KnowledgePoint).where(KnowledgePoint.subject_id == _subject_id(session, attempt))
+        )}
+    # AI audit logging uses its own write session; release the score transaction
+    # first so SQLite does not wait for its own still-held write lock.
+    diagnosis = _diagnose(llm_service(), attempt, questions, by_question, kp_names)
+    with db_session() as session:
+        attempt = session.get(ExamAttempt, attempt_id)
+        if attempt is None:
+            raise ValueError("作答记录不存在")
+        attempt.report_json = diagnosis
+        _write_error_tags(session, by_question, questions, diagnosis, kp_names)
         session.add(attempt)
 
 

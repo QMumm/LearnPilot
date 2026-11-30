@@ -79,6 +79,14 @@ def regenerate_exam(exam_id: str) -> dict:
         exam = session.get(Exam, exam_id)
         if exam is None:
             raise HTTPException(status_code=404, detail="试卷不存在")
+        attempt_id = session.scalar(
+            select(ExamAttempt.id).where(ExamAttempt.exam_id == exam_id).limit(1)
+        )
+        if attempt_id is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="该试卷已有作答记录，请新建试卷以保留学习记录",
+            )
         exam.status = EXAM_GENERATING
         exam.error = ""
         session.add(exam)

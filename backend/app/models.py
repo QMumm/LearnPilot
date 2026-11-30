@@ -206,6 +206,53 @@ class Answer(Base):
     attempt: Mapped[ExamAttempt] = relationship(back_populates="answers")
 
 
+class ReviewCard(Base):
+    """One spaced-review schedule per exam question, separate from its scores."""
+
+    __tablename__ = "review_cards"
+    __table_args__ = (UniqueConstraint("question_id", name="uq_review_question"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    subject_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("subjects.id", ondelete="CASCADE"), index=True
+    )
+    question_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("questions.id", ondelete="CASCADE"), index=True
+    )
+    source_attempt_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("exam_attempts.id", ondelete="CASCADE")
+    )
+    source_answer_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("answers.id", ondelete="CASCADE")
+    )
+    wrong_count: Mapped[int] = mapped_column(Integer, default=1)
+    review_count: Mapped[int] = mapped_column(Integer, default=0)
+    streak: Mapped[int] = mapped_column(Integer, default=0)
+    interval_days: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    due_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    last_wrong_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ReviewEvent(Base):
+    """An immutable retry; never overwrites the source exam answer."""
+
+    __tablename__ = "review_events"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    card_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("review_cards.id", ondelete="CASCADE"), index=True
+    )
+    response_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    is_correct: Mapped[bool] = mapped_column(Boolean, default=False)
+    feedback_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    grading_source: Mapped[str] = mapped_column(String(16), default="auto")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
 class ErrorTag(Base):
     __tablename__ = "error_tags"
 

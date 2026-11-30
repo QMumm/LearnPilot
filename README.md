@@ -39,6 +39,7 @@ LearnPilot AI 把这条链路做成闭环：
 | 报告 | 得分环、正确率、逐题解析、参考答案、评分要点命中情况、知识点得分率、错误类型分布、改进建议 |
 | 诊断 | 每个知识点的掌握度（指数移动平均）、趋势、错误归因分布、优先处理清单 |
 | 专项训练 | 针对薄弱知识点生成「概念讲解 → 变式题 → 即时反馈」，模式可选重讲解 / 讲练结合 / 重刷题，训练结果回写掌握度并生成小结 |
+| 错题本与复习 | 确认失分的题目自动收录，按学习空间、到期状态和关键词筛选；独立重新作答、自动判分、保存复习记录并回写掌握度，连续三次满分后标记掌握 |
 | 设置 | Provider（自动 / DeepSeek / 离线）、模型、Base URL、温度、连通性测试；学习空间的增删 |
 
 ## 技术栈
@@ -112,7 +113,7 @@ LearnPilot_AI/
 │  │  ├─ main.py            FastAPI 入口（lifespan 启动任务队列）
 │  │  ├─ config.py          配置（env > 默认）
 │  │  ├─ db.py              引擎 / 会话 / 初始化
-│  │  ├─ models.py          16 张表的 ORM 定义
+│  │  ├─ models.py          ORM 定义（含独立错题卡与复习记录）
 │  │  ├─ schemas.py         API DTO
 │  │  ├─ constants.py       状态机、题型、错误归因枚举
 │  │  ├─ serializers.py     ORM → API 载荷
@@ -129,22 +130,27 @@ LearnPilot_AI/
 │  │     ├─ report.py       报告组装
 │  │     ├─ analytics.py    诊断与总览
 │  │     ├─ training.py     专项训练闭环
+│  │     ├─ review.py       错题收录、历史回填与间隔复习
 │  │     ├─ jobs.py         DB 支撑的后台任务队列
 │  │     └─ settings_service.py
-│  ├─ tests/                24 个后端测试（含端到端流程）
+│  ├─ tests/                后端测试（含学习闭环、评分边界与复习回归）
 │  └─ requirements.txt
 ├─ frontend/
 │  ├─ src/
 │  │  ├─ api/               client / types / TanStack Query hooks
 │  │  ├─ components/        UI 基础件、布局、图表、题目视图
-│  │  ├─ pages/             12 个页面
+│  │  ├─ pages/             资料、考试、诊断、专项训练与错题复习页面
 │  │  ├─ lib/               工具函数、答案格式化、学习空间上下文
 │  │  └─ styles/index.css   设计令牌（Tailwind v4 @theme）
 │  └─ vite.config.ts
 ├─ scripts/
 │  ├─ dev.ps1               一键启动（自动装依赖、探测端口、清理进程）
 │  ├─ smoke.ps1             端到端冒烟（真实 HTTP + 临时数据库）
-│  └─ smoke_client.py       冒烟流程脚本
+│  ├─ smoke_client.py       冒烟流程脚本
+│  ├─ seed_demo.py          生成演示数据（资料、试卷、已完成作答与错题卡）
+│  ├─ audit_pages.mjs       无头 Chrome 页面审计（报错、溢出、空白页）
+│  ├─ diagnose_layout.mjs   单页版式定位（找出越过视口的元素）
+│  └─ cleanup_demo.py       清掉临时作答，打印演示库现状
 └─ .env.example
 ```
 
@@ -179,7 +185,15 @@ SQLite 的 `unicode61` 分词对中文按整串聚合、`trigram` 对两字词�
 
 ### 6. 长任务不阻塞请求
 
-解析、命题、判分、训练计划都走 DB 支撑的后台队列（`jobs` 表），前端轮询资源状态；`GET /api/jobs/{id}/events` 另外提供 SSE 进度流。服务重启时会把中断的任务标记为失败，不会留下卡死的「处理中」。
+解析、命题、判分、训练计划都走 DB 支撑的后台队列（`jobs` 表），前端轮询资源状态；`GET /api/jobs/{id}/events` 另外提供 SSE 进度流。服务重启时会把中断的任务标记为失败；相关资源状态的自动恢复仍待完善。
+
+### 7. 错题复习独立保存
+
+交卷评分后，已确认且未满分的题目自动进入错题本；AI 评分失败或等待人工补分的题目暂不收录。同一道题多次失分只保留一张复习卡，并统计考试失分次数。启动时会自动补入已有考试中的错题，无需清空或重建数据库。人工改分后会重算收录情况；若历史失分均被更正为满分，卡片随之移除。
+
+复习从空白作答开始，可主动展开原答案与解析。满分后先间隔 1 天、再间隔 3 天复习，连续三次满分标记为已掌握；中途失分则重新累计，并安排次日再练。新一次考试再答错会重新激活卡片。复习只更新独立记录和知识点掌握度，不覆盖原考试答案或分数。接口使用复习次数校验，拒绝重复或提前提交；AI 判分失败会保留进度，支持重试。
+
+未交卷时报告不返回参考答案，交卷后答案锁定；已有作答的试卷禁止重新生成，避免覆盖学习记录。需要新题时请新建试卷。
 
 ## API 速览
 
@@ -198,6 +212,8 @@ POST   /attempts/{id}/answers/{qid}/grade
 GET    /diagnostics?subject_id=    GET /stats/overview
 GET/POST /training/sessions        GET /training/sessions/{id}
 POST   /training/sessions/{id}/items/{item_id}/answer
+GET    /reviews?subject_id=&status=due|active|mastered|all&query=&page=&page_size=
+GET    /reviews/{id}               POST /reviews/{id}/answer
 GET    /jobs/{id}                  GET /jobs/{id}/events
 ```
 
@@ -216,6 +232,11 @@ npm test
 
 # 端到端：真实 HTTP + 临时数据库，跑完整学习闭环
 powershell -File scripts\smoke.ps1
+
+# 页面审计：无头 Chrome 逐页检查控制台报错、失败请求、横向溢出与空白页
+# 需要后端 (8000) 与前端 (5173) 都在运行
+node scripts/audit_pages.mjs
+node scripts/diagnose_layout.mjs --path /exams --width 1440
 ```
 
 ## 已知限制
@@ -224,10 +245,12 @@ powershell -File scripts\smoke.ps1
 - 扫描版 PDF 无 OCR，解析不出文字时会给出明确报错。
 - 离线模式只做关键词级理解，语义质量有限；复杂推理仍建议接真实模型。
 - AI 主观题评分是「参考评分」，报告页保留手动补分入口，不把模型判断当成绝对结论。
+- 升级前的旧评分缺少掌握度样本序号，人工改分会同步成绩、诊断与错题，但保留原有聚合掌握度，避免重复累计；新评分支持样本级更正，后续训练和复习照常更新。
 
 ## 下一步可以做什么
 
-- 账号体系与云端同步；错题本与间隔复习计划
+- 账号体系与云端同步；复习提醒与自定义间隔
+- 服务重启后同步恢复任务与资源状态，完善中断任务的重试入口
 - 向量检索 / 混合检索，换更长的资料
 - 试卷导出 PDF、错题导出 Anki
 - 多模态：图片公式与手写答案的识别

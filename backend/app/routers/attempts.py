@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
-from ..constants import ATTEMPT_GRADED, JOB_KIND_GRADE_ATTEMPT
+from ..constants import ATTEMPT_IN_PROGRESS, JOB_KIND_GRADE_ATTEMPT
 from ..db import db_session
 from ..models import Answer, Exam, ExamAttempt, Question
 from ..schemas import (
@@ -17,7 +17,7 @@ from ..schemas import (
 )
 from ..serializers import answer_out, attempt_out, exam_out, question_out
 from ..services import grading, jobs
-from ..services.report import build_attempt_report
+from ..services.report import ReportNotReadyError, build_attempt_report
 
 router = APIRouter()
 
@@ -56,7 +56,7 @@ def get_attempt(attempt_id: str) -> dict:
 def save_answer(attempt_id: str, question_id: str, payload: AnswerSaveIn) -> dict:
     with db_session() as session:
         attempt = _load_attempt(session, attempt_id)
-        if attempt.status == ATTEMPT_GRADED:
+        if attempt.status != ATTEMPT_IN_PROGRESS:
             raise HTTPException(status_code=409, detail="试卷已交卷，不能再修改答案")
         question = session.get(Question, question_id)
         if question is None or question.exam_id != attempt.exam_id:
@@ -92,6 +92,8 @@ def submit_attempt(attempt_id: str) -> dict:
 def get_report(attempt_id: str) -> dict:
     try:
         return build_attempt_report(attempt_id)
+    except ReportNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

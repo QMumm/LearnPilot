@@ -180,7 +180,7 @@ export function ExamOverviewPage() {
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="p-5">
           <SectionTitle title="试卷结构" description="题目由资料原文支撑，答案与解析在交卷后可见。" />
           <div className="grid gap-2.5 sm:grid-cols-2">
@@ -218,7 +218,7 @@ export function ExamOverviewPage() {
             {data.questions.slice(0, 8).map((question) => (
               <div key={question.id} className="flex items-center gap-3 rounded px-1 py-1.5">
                 <span className="num w-6 text-[12px] text-muted">{question.ordinal}</span>
-                <span className="flex-1 truncate text-[12.5px] text-ink-soft">
+                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-soft">
                   {question.stem.replace(/\n/g, " ")}
                 </span>
                 <Badge tone="neutral">{QUESTION_TYPE_LABELS[question.type]}</Badge>

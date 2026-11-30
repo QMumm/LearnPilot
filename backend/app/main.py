@@ -16,6 +16,7 @@ from .models import Subject
 from .routers import api_router
 from .services.jobs import runner
 from .services.llm import LLMError
+from .services.review import backfill_review_cards
 
 logger = logging.getLogger("learnpilot")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -35,6 +36,7 @@ async def lifespan(_app: FastAPI):
     ensure_dirs()
     init_db()
     seed_default_subject()
+    backfill_review_cards()
     runner.start()
     logger.info("LearnPilot AI backend ready")
     try:

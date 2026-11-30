@@ -1,5 +1,6 @@
 import {
   Brain,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Dumbbell,
@@ -23,6 +24,7 @@ const NAV = [
   { to: "/", label: "总览", icon: LayoutDashboard, end: true },
   { to: "/materials", label: "资料库", icon: Library, end: false },
   { to: "/exams", label: "试卷", icon: FileText, end: false },
+  { to: "/reviews", label: "错题本", icon: BookOpen, end: false },
   { to: "/weakness", label: "薄弱点", icon: Target, end: false },
   { to: "/training", label: "专项训练", icon: Dumbbell, end: false },
   { to: "/settings", label: "设置", icon: SettingsIcon, end: false },

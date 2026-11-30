@@ -195,7 +195,7 @@ export function WeaknessPage() {
         </Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
             <SectionTitle title={`全部知识点 · ${masteryRows.length}`} description="按掌握度升序排列。" />

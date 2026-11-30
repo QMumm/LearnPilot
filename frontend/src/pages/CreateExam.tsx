@@ -206,7 +206,7 @@ export function CreateExamPage() {
         ))}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="p-5">
           {step === 0 ? (
             <div className="space-y-5 fade-in">

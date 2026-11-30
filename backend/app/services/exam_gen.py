@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import re
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -333,10 +334,13 @@ def _normalise_question(
                 candidates = [blank]
             else:
                 candidates = [str(item) for item in (blank or []) if str(item).strip()]
+            candidates = [candidate.strip() for candidate in candidates if candidate.strip()]
             if not candidates:
                 return None
-            blanks.append([candidate.strip() for candidate in candidates][:4])
-        if not blanks:
+            blanks.append(candidates[:4])
+        # Use the same visible underscore groups as the answer editor. A hint
+        # such as “1 空” does not create an actual place for the learner to fill.
+        if not blanks or len(re.findall(r"[＿_]{2,}", truncate(stem, 1200))) != len(blanks):
             return None
         answer = {"blanks": blanks}
         options = []

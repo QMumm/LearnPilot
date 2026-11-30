@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Award,
+  BookOpen,
   Check,
   CircleAlert,
   Dumbbell,
@@ -117,6 +118,9 @@ export function ExamResultPage() {
         description={`交卷于 ${attempt.submitted_at ? new Date(attempt.submitted_at).toLocaleString("zh-CN") : "—"} · 用时 ${formatDuration(attempt.duration_sec)} · ${data.questions.length} 题`}
         actions={
           <>
+            <Button icon={<BookOpen size={14} />} onClick={() => navigate("/reviews")}>
+              前往错题本
+            </Button>
             <Button variant="secondary" icon={<RefreshCw size={14} />} onClick={() => void report.refetch()}>
               刷新
             </Button>

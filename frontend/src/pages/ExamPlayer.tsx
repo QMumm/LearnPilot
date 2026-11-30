@@ -205,7 +205,7 @@ export function ExamPlayerPage() {
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_260px]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
         <Card className="p-6 md:p-7">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="num font-serif-cn text-[18px] text-ink">

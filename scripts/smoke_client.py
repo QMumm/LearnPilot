@@ -8,6 +8,7 @@ needs no API key. Exit code 0 means every step passed.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -47,7 +48,7 @@ def step(title: str) -> None:
     print(f"\n[{step_no}] {title}")
 
 
-def call(method: str, path: str, payload: dict | None = None) -> dict | list:
+def call(method: str, path: str, payload: dict | None = None, *, expected_status: int | None = None) -> dict | list:
     data = json.dumps(payload).encode() if payload is not None else None
     request = urllib.request.Request(
         f"{BASE}{path}",
@@ -58,8 +59,12 @@ def call(method: str, path: str, payload: dict | None = None) -> dict | list:
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
             body = response.read().decode()
+            if expected_status is not None and response.status != expected_status:
+                raise SystemExit(f"FAIL {method} {path} → expected {expected_status}, got {response.status}")
             return json.loads(body) if body else {}
     except urllib.error.HTTPError as error:
+        if error.code == expected_status:
+            return json.loads(error.read().decode())
         detail = error.read().decode()[:500]
         raise SystemExit(f"FAIL {method} {path} → HTTP {error.code}: {detail}") from error
 
@@ -144,11 +149,13 @@ def main() -> int:
 
     step("作答并交卷")
     attempt = call("POST", f"/api/exams/{exam['id']}/attempts")["attempt"]
-    for question in exam_detail["questions"]:
+    blocked = call("GET", f"/api/attempts/{attempt['id']}/report", expected_status=409)
+    check(bool(blocked.get("detail")), "未交卷不能通过报告获取答案")
+    for index, question in enumerate(exam_detail["questions"]):
         call(
             "PATCH",
             f"/api/attempts/{attempt['id']}/answers/{question['id']}",
-            {"response": RESPONSES[question["type"]]},
+            {"response": {} if index == 0 else RESPONSES[question["type"]]},
         )
     call("POST", f"/api/attempts/{attempt['id']}/submit")
     report = wait_ready(
@@ -162,6 +169,35 @@ def main() -> int:
     check(len(full_report["kp_breakdown"]) >= 1, "产出知识点维度统计")
     review = call("GET", f"/api/exams/{exam['id']}/review")
     check(all(question.get("answer") for question in review["questions"]), "交卷后可查看答案")
+    for question in review["questions"]:
+        if question["type"] == "fill":
+            blanks = question["answer"]["blanks"]
+            check(len(re.findall(r"[＿_]{2,}", question["stem"])) == len(blanks), "填空题可见空白与答案数量一致")
+            candidates = iter(blanks)
+            restored = re.sub(r"[＿_]{2,}", lambda _match: next(candidates)[0], question["stem"].split("\n", 1)[1])
+            check(restored in MATERIAL, "填空答案可还原为资料中的原句")
+
+    step("错题收录与间隔复习")
+    notebook = call("GET", f"/api/reviews?subject_id={subject_id}&status=due")
+    check(notebook["stats"]["due"] >= 1, "确认失分题自动进入到期复习")
+    check(all("answer" not in item["question"] for item in notebook["items"]), "错题列表隐藏参考答案")
+    card = next(item for item in notebook["items"] if item["question"]["id"] == exam_detail["questions"][0]["id"])
+    card_detail = call("GET", f"/api/reviews/{card['id']}")
+    question = card_detail["question"]
+    result = call("POST", f"/api/reviews/{card['id']}/answer", {
+        "response": correct_response(question["type"], question["answer"]),
+        "expected_review_count": card["review_count"],
+    })
+    check(result["answer"]["is_correct"] and result["card"]["streak"] == 1, "复习正确后安排下一轮")
+    check(result["card"]["interval_days"] == 1 and len(result["card"]["history"]) == 1, "复习独立留痕并间隔一天")
+    call("POST", f"/api/reviews/{card['id']}/answer", {
+        "response": {}, "expected_review_count": card["review_count"],
+    }, expected_status=409)
+    check(True, "重复复习提交被拒绝")
+    original = call("GET", f"/api/attempts/{attempt['id']}/report")
+    check(original["attempt"]["score"] == full_report["attempt"]["score"] and
+          original["questions"][0]["answer"]["response"] == full_report["questions"][0]["answer"]["response"],
+          "复习不改写原始考试答案和成绩")
 
     step("按参考答案再答一次（验证正向判分）")
     second = call("POST", f"/api/exams/{exam['id']}/attempts")["attempt"]
@@ -218,7 +254,7 @@ def main() -> int:
     overview = call("GET", "/api/stats/overview")
     check(overview["material_count"] >= 1 and overview["kp_count"] >= 1, "统计数据可用")
 
-    print("\nSMOKE PASS — 全流程（导入 → 出卷 → 判分 → 诊断 → 训练）通过")
+    print("\nSMOKE PASS — 全流程（导入 → 出卷 → 判分 → 错题复习 → 诊断 → 训练）通过")
     return 0
 
 
