@@ -1,0 +1,120 @@
+{
+  "python": "3.12.14",
+  "sqlite": "3.53.1",
+  "system": "Windows",
+  "history_cache_mb": 0,
+  "runs": [
+    {
+      "weeks": 8,
+      "answers": 1120,
+      "drills": 224,
+      "retests": 49,
+      "reviews": 56,
+      "weekly": {
+        "median_ms": 29.19,
+        "samples_ms": [
+          29.19,
+          27.57,
+          27.6,
+          50.47,
+          31.85
+        ],
+        "python_peak_bytes": 1227379,
+        "statements": 11,
+        "result_sha256": "47582d3e34349c9704989910a6f22a33e9769088bff5bd4aace02368efb25f48",
+        "cache_hits_including_trace": 0,
+        "full_sha256": "ed367bd2f61fd43c10fbe48e325c1143393c7639e3eb49c3caf594285bc308dc"
+      },
+      "retest_topics": {
+        "median_ms": 28.24,
+        "samples_ms": [
+          28.24,
+          27.66,
+          27.61,
+          28.3,
+          28.57
+        ],
+        "python_peak_bytes": 1224687,
+        "statements": 6,
+        "result_sha256": "29ee2cf6ef7923819ba925e5332737a4d95c6ffbf606be6f0b6341ac37d1c7a9",
+        "cache_hits_including_trace": 0,
+        "full_sha256": "29ee2cf6ef7923819ba925e5332737a4d95c6ffbf606be6f0b6341ac37d1c7a9"
+      }
+    },
+    {
+      "weeks": 104,
+      "answers": 14560,
+      "drills": 2912,
+      "retests": 721,
+      "reviews": 728,
+      "weekly": {
+        "median_ms": 334.42,
+        "samples_ms": [
+          334.42,
+          334.57,
+          337.76,
+          332.68,
+          333.03
+        ],
+        "python_peak_bytes": 2784617,
+        "statements": 11,
+        "result_sha256": "00938886ddfc3122b50c65c296cf03885c66260651a54b71f44f78e4f59698ae",
+        "cache_hits_including_trace": 0,
+        "full_sha256": "08c29aad4bdf0567490a7be6abdd01f86775b708ea4253e849d328bb44382cc7"
+      },
+      "retest_topics": {
+        "median_ms": 339.63,
+        "samples_ms": [
+          339.63,
+          340.39,
+          351.59,
+          337.78,
+          334.95
+        ],
+        "python_peak_bytes": 2782683,
+        "statements": 6,
+        "result_sha256": "051b17acfa8e87ddd4674b8f3e95f2f9d36a8d43f0af64bc4216acfcf5c284ce",
+        "cache_hits_including_trace": 0,
+        "full_sha256": "051b17acfa8e87ddd4674b8f3e95f2f9d36a8d43f0af64bc4216acfcf5c284ce"
+      }
+    },
+    {
+      "weeks": 260,
+      "answers": 36400,
+      "drills": 7280,
+      "retests": 1813,
+      "reviews": 1820,
+      "weekly": {
+        "median_ms": 854.34,
+        "samples_ms": [
+          837.64,
+          854.34,
+          880.33,
+          855.78,
+          825.12
+        ],
+        "python_peak_bytes": 5987353,
+        "statements": 11,
+        "result_sha256": "299af44689eca3e1ed2984422d87ebf81800143e4764cadaf6f041ba33c000cd",
+        "cache_hits_including_trace": 0,
+        "full_sha256": "146ac420a380da147c996a68543e8b417b66486a331038c5c80626b296e2a321"
+      },
+      "retest_topics": {
+        "median_ms": 866.51,
+        "samples_ms": [
+          866.51,
+          862.08,
+          837.79,
+          868.96,
+          867.43
+        ],
+        "python_peak_bytes": 5984427,
+        "statements": 6,
+        "result_sha256": "6bfdc300fb8ce457ab38b3b3015f489221b5c52caa4a50e2fc220629cba91f9a",
+        "cache_hits_including_trace": 0,
+        "full_sha256": "6bfdc300fb8ce457ab38b3b3015f489221b5c52caa4a50e2fc220629cba91f9a"
+      }
+    }
+  ],
+  "matched_baseline": true
+}

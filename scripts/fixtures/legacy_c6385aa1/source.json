@@ -1,0 +1,10 @@
+{
+  "revision": "c6385aa1ee317d853d3db39ffd274f24539ece00",
+  "schema": "pre-Alembic create_all, with review cards/events, before job leases",
+  "files": {
+    "backend/app/config.py": "afb49c285f794c8e49ed30ce4586c4b862735ed274104f2b518f39886017ebeb",
+    "backend/app/db.py": "f89fd5ed98870353b1600226a60f183a4ea07789e56da370fba72ccdb9d134b9",
+    "backend/app/models.py": "169b97756dba149e12b95a00a96c62443d93dbf955ae9f4d5db6ee38efe5e9bc"
+  },
+  "scope": "Frozen database/config/model code only; no legacy HTTP, provider, UI or dependency compatibility claim. Used in temporary directories with env files disabled."
+}

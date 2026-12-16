@@ -1,0 +1,8 @@
+# Keep the original named volume intact. Use this override for all subsequent
+# starts/updates after choosing a validated restored directory.
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: ${RESTORED_DATA_DIR:?Set an absolute restored data directory}
+        target: /app/data

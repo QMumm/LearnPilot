@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.parsers import detect_source_type, parse_document
-from app.parsers.common import ParsedBlock
+from app.parsers.common import ParsedBlock, split_long_text
 from app.services.ingest import build_chunks
 
 SAMPLE = (
@@ -80,3 +80,12 @@ def test_build_chunks_respects_target_size_and_heading() -> None:
     assert len(chunks) >= 2
     assert all(len(chunk["text"]) <= 620 for chunk in chunks)
     assert any(chunk["heading"] == "栈" for chunk in chunks)
+
+
+@pytest.mark.parametrize("limit", [300, 2400])
+@pytest.mark.parametrize("tail", ["", "结束句。"])
+def test_long_sentence_does_not_repeat_the_preceding_sentence(limit, tail):
+    text = "前一句。" + "长" * (limit * 2 - 1) + "。" + tail
+    pieces = split_long_text(text, limit)
+    assert "".join(piece.replace("\n", "") for piece in pieces) == text
+    assert all(len(piece) <= limit for piece in pieces)

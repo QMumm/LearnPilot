@@ -38,6 +38,35 @@ def test_unsubmitted_report_does_not_expose_answers(client, subject_id) -> None:
     assert "questions" not in response.json()
 
 
+def test_reopening_in_progress_attempt_returns_saved_answers(client, subject_id) -> None:
+    attempt_id, question_id, _ = _attempt(subject_id)
+    with db_session() as session:
+        attempt = session.get(ExamAttempt, attempt_id)
+        assert attempt is not None
+        exam_id = attempt.exam_id
+
+    saved = client.patch(
+        f"/api/attempts/{attempt_id}/answers/{question_id}",
+        json={"response": {"value": "B"}},
+    )
+    assert saved.status_code == 200, saved.text
+
+    reopened = client.post(f"/api/exams/{exam_id}/attempts")
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["attempt"]["id"] == attempt_id
+    assert reopened.json()["answers"] == [
+        {
+            "question_id": question_id,
+            "response": {"value": "B"},
+            "is_correct": None,
+            "score": None,
+            "grading_source": "",
+            "needs_review": False,
+            "feedback": {},
+        }
+    ]
+
+
 @pytest.mark.parametrize("status", ["submitted", "grading", "grading_failed", "graded"])
 def test_submitted_answers_cannot_be_changed(client, subject_id, status) -> None:
     attempt_id, question_id, _ = _attempt(subject_id, status=status)
@@ -213,7 +242,7 @@ def test_duplicate_submit_during_grading_does_not_enqueue_again(client, subject_
 
     attempt_id, _, _ = _attempt(subject_id, status="grading")
     enqueued = []
-    monkeypatch.setattr(jobs.runner, "enqueue", lambda *args: enqueued.append(args))
+    monkeypatch.setattr(jobs.runner, "dispatch_staged", lambda *args: enqueued.append(args))
     response = client.post(f"/api/attempts/{attempt_id}/submit")
     assert response.status_code == 200, response.text
     assert enqueued == []

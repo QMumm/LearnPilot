@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-15",
+  "result": "passed",
+  "environment": "Windows loopback HTTP, single Uvicorn API process, two worker threads, deterministic mock model, isolated disposable data",
+  "load": {
+    "answering_accounts": 20,
+    "review_accounts": 3,
+    "creator_accounts": 2,
+    "rounds": 22,
+    "interval_ms": 3000,
+    "timed_requests": 1106,
+    "successful_saves": 440,
+    "successful_overviews": 440,
+    "successful_submissions": 20,
+    "all_timed_http_requests_succeeded": true,
+    "schedule_met": true,
+    "p95_targets_met": true,
+    "p95_ms": {
+      "save": 302.1,
+      "overview": 402.15,
+      "submit": 301.71
+    },
+    "client_process": "separate",
+    "uploaded_files_enabled": true
+  },
+  "backup_restore": {
+    "verified": true,
+    "accounts": 26,
+    "revoked_sessions": 28,
+    "checked_database_rows": 32361,
+    "checked_rows_by_table": {
+      "materials": 37,
+      "subjects": 29,
+      "knowledge_points": 1078,
+      "exams": 581,
+      "questions": 11392,
+      "exam_attempts": 589,
+      "answers": 11400,
+      "study_plans": 20,
+      "study_chapters": 400,
+      "review_cards": 746,
+      "mastery": 920,
+      "jobs": 56,
+      "material_chunks": 417,
+      "error_tags": 200,
+      "training_sessions": 1083,
+      "training_items": 2733,
+      "chunk_kps": 74,
+      "grade_revisions": 60,
+      "review_events": 546
+    },
+    "verified_uploaded_file_hashes": 12,
+    "archive_bytes": 1909078,
+    "backup_seconds": 0.794,
+    "restore_seconds": 0.329,
+    "row_and_file_verification_seconds": 0.288
+  },
+  "cold_start_acceptance": {
+    "verified": true,
+    "verified_logins": 25,
+    "verified_prior_grades": 23,
+    "resumed_drafts": 20,
+    "verified_new_grades": 20,
+    "verified_manual_reviews": 3,
+    "reparsed_materials": 2,
+    "startup_seconds": 3.927,
+    "acceptance_seconds": 17.038
+  },
+  "limitations": [
+    "Windows loopback and mock-provider results do not establish Linux, container, reverse-proxy, live-model, multi-host or production capacity.",
+    "Cold-start timing spans a new Python process and startup readiness probe. It is not a 25-account production recovery time objective."
+  ]
+}

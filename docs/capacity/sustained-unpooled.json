@@ -1,0 +1,1300 @@
+{
+  "mode": "loopback-mock",
+  "users": 20,
+  "rounds": 22,
+  "login_probes_prepared": true,
+  "sustained": {
+    "duration_seconds": 66,
+    "interval_ms": 3000,
+    "planned_rounds": 22,
+    "missed_rounds": 0,
+    "schedule_met": true,
+    "window_seconds": 10,
+    "resource_samples": [
+      {
+        "elapsed_seconds": 0.0,
+        "wal_bytes": 1009432,
+        "resources": {
+          "cpu_percent": 26.4,
+          "sample_seconds": 2.0,
+          "rss_bytes": 108531712,
+          "group_bytes": null,
+          "group_limit_bytes": null,
+          "temp_free_bytes": 721442635776,
+          "age_seconds": 1.6,
+          "window": {
+            "seconds": 300,
+            "samples": 8,
+            "cpu_peak_percent": 39.5,
+            "rss_peak_bytes": 124436480,
+            "group_peak_bytes": null,
+            "temp_min_free_bytes": 721442635776,
+            "sustained_memory_high": false
+          }
+        },
+        "warnings": [],
+        "disk_free_mb": 688018,
+        "exam_waiting": 0,
+        "history_waiting": 0,
+        "pending_jobs": 0
+      },
+      {
+        "elapsed_seconds": 10.097,
+        "wal_bytes": 1009432,
+        "resources": {
+          "cpu_percent": 39.5,
+          "sample_seconds": 2.0,
+          "rss_bytes": 142794752,
+          "group_bytes": null,
+          "group_limit_bytes": null,
+          "temp_free_bytes": 721439617024,
+          "age_seconds": 1.6,
+          "window": {
+            "seconds": 300,
+            "samples": 13,
+            "cpu_peak_percent": 117.2,
+            "rss_peak_bytes": 145920000,
+            "group_peak_bytes": null,
+            "temp_min_free_bytes": 721439617024,
+            "sustained_memory_high": false
+          }
+        },
+        "warnings": [],
+        "disk_free_mb": 688018,
+        "exam_waiting": 0,
+        "history_waiting": 0,
+        "pending_jobs": 0
+      },
+      {
+        "elapsed_seconds": 20.115,
+        "wal_bytes": 1009432,
+        "resources": {
+          "cpu_percent": 31.2,
+          "sample_seconds": 2.0,
+          "rss_bytes": 149864448,
+          "group_bytes": null,
+          "group_limit_bytes": null,
+          "temp_free_bytes": 721439076352,
+          "age_seconds": 1.6,
+          "window": {
+            "seconds": 300,
+            "samples": 18,
+            "cpu_peak_percent": 117.2,
+            "rss_peak_bytes": 160485376,
+            "group_peak_bytes": null,
+            "temp_min_free_bytes": 721439076352,
+            "sustained_memory_high": false
+          }
+        },
+        "warnings": [],
+        "disk_free_mb": 688017,
+        "exam_waiting": 0,
+        "history_waiting": 0,
+        "pending_jobs": 0
+      },
+      {
+        "elapsed_seconds": 30.517,
+        "wal_bytes": 1009432,
+        "resources": {
+          "cpu_percent": 78.3,
+          "sample_seconds": 2.0,
+          "rss_bytes": 143974400,
+          "group_bytes": null,
+          "group_limit_bytes": null,
+          "temp_free_bytes": 721439109120,
+          "age_seconds": 1.9,
+          "window": {
+            "seconds": 300,
+            "samples": 23,
+            "cpu_peak_percent": 117.2,
+            "rss_peak_bytes": 160485376,
+            "group_peak_bytes": null,
+            "temp_min_free_bytes": 721439076352,
+            "sustained_memory_high": false
+          }
+        },
+        "warnings": [],
+        "disk_free_mb": 688017,
+        "exam_waiting": 0,
+        "history_waiting": 2,
+        "pending_jobs": 2
+      },
+      {
+        "elapsed_seconds": 40.584,
+        "wal_bytes": 1009432,
+        "resources": {
+          "cpu_percent": 34.1,
+          "sample_seconds": 2.0,
+          "rss_bytes": 143556608,
+          "group_bytes": null,
+          "group_limit_bytes": null,
+          "temp_free_bytes": 721438515200,
+          "age_seconds": 2.0,
+          "window": {
+            "seconds": 300,
+            "samples": 28,
+            "cpu_peak_percent": 117.2,
+            "rss_peak_bytes": 160485376,
+            "group_peak_bytes": null,
+            "temp_min_free_bytes": 721438515200,
+            "sustained_memory_high": false
+          }
+        },
+        "warnings": [],
+        "disk_free_mb": 688017,
+        "exam_waiting": 0,
+        "history_waiting": 0,
+        "pending_jobs": 0
+      },
+      {
+        "elapsed_seconds": 50.632,
+        "wal_bytes": 1009432,
+        "resources": {
+          "cpu_percent": 59.7,
+          "sample_seconds": 2.0,
+          "rss_bytes": 150327296,
+          "group_bytes": null,
+          "group_limit_bytes": null,
+          "temp_free_bytes": 721438060544,
+          "age_seconds": 2.0,
+          "window": {
+            "seconds": 300,
+            "samples": 33,
+            "cpu_peak_percent": 117.2,
+            "rss_peak_bytes": 160485376,
+            "group_peak_bytes": null,
+            "temp_min_free_bytes": 721438060544,
+            "sustained_memory_high": false
+          }
+        },
+        "warnings": [],
+        "disk_free_mb": 688016,
+        "exam_waiting": 0,
+        "history_waiting": 0,
+        "pending_jobs": 0
+      },
+      {
+        "elapsed_seconds": 60.675,
+        "wal_bytes": 1009432,
+        "resources": {
+          "cpu_percent": 69.0,
+          "sample_seconds": 2.0,
+          "rss_bytes": 143441920,
+          "group_bytes": null,
+          "group_limit_bytes": null,
+          "temp_free_bytes": 721438035968,
+          "age_seconds": 2.0,
+          "window": {
+            "seconds": 300,
+            "samples": 38,
+            "cpu_peak_percent": 117.2,
+            "rss_peak_bytes": 160485376,
+            "group_peak_bytes": null,
+            "temp_min_free_bytes": 721438003200,
+            "sustained_memory_high": false
+          }
+        },
+        "warnings": [],
+        "disk_free_mb": 688016,
+        "exam_waiting": 0,
+        "history_waiting": 1,
+        "pending_jobs": 2
+      },
+      {
+        "elapsed_seconds": 69.797,
+        "wal_bytes": 1009432,
+        "resources": {
+          "cpu_percent": 108.6,
+          "sample_seconds": 2.0,
+          "rss_bytes": 154447872,
+          "group_bytes": null,
+          "group_limit_bytes": null,
+          "temp_free_bytes": 721437212672,
+          "age_seconds": 1.0,
+          "window": {
+            "seconds": 300,
+            "samples": 43,
+            "cpu_peak_percent": 117.2,
+            "rss_peak_bytes": 160485376,
+            "group_peak_bytes": null,
+            "temp_min_free_bytes": 721437212672,
+            "sustained_memory_high": false
+          }
+        },
+        "warnings": [],
+        "disk_free_mb": 688016,
+        "exam_waiting": 0,
+        "history_waiting": 0,
+        "pending_jobs": 0
+      }
+    ],
+    "windows": [
+      {
+        "start_seconds": 0,
+        "end_seconds": 10,
+        "phases": {
+          "save": {
+            "requests": 80,
+            "status": {
+              "200": 80
+            },
+            "p50_ms": 231.84,
+            "p95_ms": 468.34,
+            "p99_ms": 502.54
+          },
+          "sources": {
+            "requests": 4,
+            "status": {
+              "200": 4
+            },
+            "p50_ms": 105.71,
+            "p95_ms": 366.93,
+            "p99_ms": 366.93
+          },
+          "revisions": {
+            "requests": 4,
+            "status": {
+              "200": 4
+            },
+            "p50_ms": 131.47,
+            "p95_ms": 367.76,
+            "p99_ms": 367.76
+          },
+          "report": {
+            "requests": 4,
+            "status": {
+              "200": 4
+            },
+            "p50_ms": 176.52,
+            "p95_ms": 433.98,
+            "p99_ms": 433.98
+          },
+          "create_exam": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 424.13,
+            "p95_ms": 457.67,
+            "p99_ms": 457.67
+          },
+          "login": {
+            "requests": 1,
+            "status": {
+              "200": 1
+            },
+            "p50_ms": 467.27,
+            "p95_ms": 467.27,
+            "p99_ms": 467.27
+          },
+          "ingest": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 460.92,
+            "p95_ms": 500.35,
+            "p99_ms": 500.35
+          },
+          "training_plan": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 476.05,
+            "p95_ms": 479.5,
+            "p99_ms": 479.5
+          },
+          "latest_job": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 42.04,
+            "p95_ms": 48.06,
+            "p99_ms": 48.06
+          },
+          "weekly": {
+            "requests": 12,
+            "status": {
+              "200": 12
+            },
+            "p50_ms": 372.17,
+            "p95_ms": 1105.28,
+            "p99_ms": 1105.28
+          },
+          "pdf": {
+            "requests": 1,
+            "status": {
+              "200": 1
+            },
+            "p50_ms": 755.36,
+            "p95_ms": 755.36,
+            "p99_ms": 755.36
+          },
+          "progress": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 489.96,
+            "p95_ms": 897.3,
+            "p99_ms": 897.3
+          },
+          "overview": {
+            "requests": 65,
+            "status": {
+              "200": 65
+            },
+            "p50_ms": 382.09,
+            "p95_ms": 544.44,
+            "p99_ms": 577.21
+          }
+        }
+      },
+      {
+        "start_seconds": 10,
+        "end_seconds": 20,
+        "phases": {
+          "overview": {
+            "requests": 75,
+            "status": {
+              "200": 75
+            },
+            "p50_ms": 327.56,
+            "p95_ms": 426.2,
+            "p99_ms": 465.01
+          },
+          "save": {
+            "requests": 60,
+            "status": {
+              "200": 60
+            },
+            "p50_ms": 224.3,
+            "p95_ms": 298.18,
+            "p99_ms": 331.67
+          },
+          "revisions": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 137.94,
+            "p95_ms": 163.63,
+            "p99_ms": 163.63
+          },
+          "sources": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 152.2,
+            "p95_ms": 154.82,
+            "p99_ms": 154.82
+          },
+          "report": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 181.12,
+            "p95_ms": 233.0,
+            "p99_ms": 233.0
+          },
+          "weekly": {
+            "requests": 9,
+            "status": {
+              "200": 9
+            },
+            "p50_ms": 340.18,
+            "p95_ms": 630.11,
+            "p99_ms": 630.11
+          },
+          "create_exam": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 230.63,
+            "p95_ms": 257.45,
+            "p99_ms": 257.45
+          },
+          "training_plan": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 231.09,
+            "p95_ms": 246.66,
+            "p99_ms": 246.66
+          },
+          "pdf": {
+            "requests": 1,
+            "status": {
+              "200": 1
+            },
+            "p50_ms": 246.58,
+            "p95_ms": 246.58,
+            "p99_ms": 246.58
+          },
+          "ingest": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 299.98,
+            "p95_ms": 334.88,
+            "p99_ms": 334.88
+          },
+          "latest_job": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 48.57,
+            "p95_ms": 49.41,
+            "p99_ms": 49.41
+          },
+          "progress": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 454.27,
+            "p95_ms": 471.22,
+            "p99_ms": 471.22
+          }
+        }
+      },
+      {
+        "start_seconds": 20,
+        "end_seconds": 30,
+        "phases": {
+          "save": {
+            "requests": 60,
+            "status": {
+              "200": 60
+            },
+            "p50_ms": 198.92,
+            "p95_ms": 231.59,
+            "p99_ms": 314.71
+          },
+          "sources": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 92.61,
+            "p95_ms": 116.51,
+            "p99_ms": 116.51
+          },
+          "revisions": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 126.99,
+            "p95_ms": 133.67,
+            "p99_ms": 133.67
+          },
+          "report": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 152.75,
+            "p95_ms": 164.89,
+            "p99_ms": 164.89
+          },
+          "weekly": {
+            "requests": 9,
+            "status": {
+              "200": 9
+            },
+            "p50_ms": 305.99,
+            "p95_ms": 401.9,
+            "p99_ms": 401.9
+          },
+          "overview": {
+            "requests": 60,
+            "status": {
+              "200": 60
+            },
+            "p50_ms": 285.59,
+            "p95_ms": 417.17,
+            "p99_ms": 451.37
+          }
+        }
+      },
+      {
+        "start_seconds": 30,
+        "end_seconds": 40,
+        "phases": {
+          "sources": {
+            "requests": 4,
+            "status": {
+              "200": 4
+            },
+            "p50_ms": 131.07,
+            "p95_ms": 184.49,
+            "p99_ms": 184.49
+          },
+          "save": {
+            "requests": 80,
+            "status": {
+              "200": 80
+            },
+            "p50_ms": 242.91,
+            "p95_ms": 400.31,
+            "p99_ms": 432.79
+          },
+          "report": {
+            "requests": 4,
+            "status": {
+              "200": 4
+            },
+            "p50_ms": 177.83,
+            "p95_ms": 192.25,
+            "p99_ms": 192.25
+          },
+          "revisions": {
+            "requests": 4,
+            "status": {
+              "200": 4
+            },
+            "p50_ms": 138.54,
+            "p95_ms": 186.77,
+            "p99_ms": 186.77
+          },
+          "create_exam": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 269.99,
+            "p95_ms": 299.44,
+            "p99_ms": 299.44
+          },
+          "training_plan": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 266.67,
+            "p95_ms": 286.27,
+            "p99_ms": 286.27
+          },
+          "pdf": {
+            "requests": 1,
+            "status": {
+              "200": 1
+            },
+            "p50_ms": 274.45,
+            "p95_ms": 274.45,
+            "p99_ms": 274.45
+          },
+          "ingest": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 341.62,
+            "p95_ms": 377.76,
+            "p99_ms": 377.76
+          },
+          "weekly": {
+            "requests": 12,
+            "status": {
+              "200": 12
+            },
+            "p50_ms": 319.44,
+            "p95_ms": 784.71,
+            "p99_ms": 784.71
+          },
+          "latest_job": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 38.0,
+            "p95_ms": 47.77,
+            "p99_ms": 47.77
+          },
+          "progress": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 428.46,
+            "p95_ms": 466.89,
+            "p99_ms": 466.89
+          },
+          "overview": {
+            "requests": 77,
+            "status": {
+              "200": 77
+            },
+            "p50_ms": 306.4,
+            "p95_ms": 426.76,
+            "p99_ms": 467.83
+          }
+        }
+      },
+      {
+        "start_seconds": 40,
+        "end_seconds": 50,
+        "phases": {
+          "overview": {
+            "requests": 63,
+            "status": {
+              "200": 63
+            },
+            "p50_ms": 335.41,
+            "p95_ms": 431.07,
+            "p99_ms": 472.07
+          },
+          "save": {
+            "requests": 60,
+            "status": {
+              "200": 60
+            },
+            "p50_ms": 263.55,
+            "p95_ms": 363.76,
+            "p99_ms": 378.47
+          },
+          "revisions": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 197.08,
+            "p95_ms": 261.75,
+            "p99_ms": 261.75
+          },
+          "sources": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 187.01,
+            "p95_ms": 284.64,
+            "p99_ms": 284.64
+          },
+          "report": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 242.98,
+            "p95_ms": 345.98,
+            "p99_ms": 345.98
+          },
+          "weekly": {
+            "requests": 9,
+            "status": {
+              "200": 9
+            },
+            "p50_ms": 430.12,
+            "p95_ms": 1036.76,
+            "p99_ms": 1036.76
+          },
+          "pdf": {
+            "requests": 1,
+            "status": {
+              "200": 1
+            },
+            "p50_ms": 241.74,
+            "p95_ms": 241.74,
+            "p99_ms": 241.74
+          },
+          "create_exam": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 330.76,
+            "p95_ms": 344.45,
+            "p99_ms": 344.45
+          },
+          "training_plan": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 309.58,
+            "p95_ms": 372.95,
+            "p99_ms": 372.95
+          },
+          "ingest": {
+            "requests": 2,
+            "status": {
+              "201": 2
+            },
+            "p50_ms": 328.23,
+            "p95_ms": 448.93,
+            "p99_ms": 448.93
+          },
+          "latest_job": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 59.52,
+            "p95_ms": 74.89,
+            "p99_ms": 74.89
+          },
+          "progress": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 538.33,
+            "p95_ms": 894.67,
+            "p99_ms": 894.67
+          }
+        }
+      },
+      {
+        "start_seconds": 50,
+        "end_seconds": 60,
+        "phases": {
+          "save": {
+            "requests": 60,
+            "status": {
+              "200": 60
+            },
+            "p50_ms": 206.93,
+            "p95_ms": 276.56,
+            "p99_ms": 303.77
+          },
+          "sources": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 145.97,
+            "p95_ms": 146.46,
+            "p99_ms": 146.46
+          },
+          "revisions": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 134.81,
+            "p95_ms": 135.1,
+            "p99_ms": 135.1
+          },
+          "report": {
+            "requests": 3,
+            "status": {
+              "200": 3
+            },
+            "p50_ms": 192.12,
+            "p95_ms": 193.23,
+            "p99_ms": 193.23
+          },
+          "weekly": {
+            "requests": 9,
+            "status": {
+              "200": 9
+            },
+            "p50_ms": 333.39,
+            "p95_ms": 482.49,
+            "p99_ms": 482.49
+          },
+          "overview": {
+            "requests": 60,
+            "status": {
+              "200": 60
+            },
+            "p50_ms": 335.2,
+            "p95_ms": 429.43,
+            "p99_ms": 468.84
+          }
+        }
+      },
+      {
+        "start_seconds": 60,
+        "end_seconds": 69.473,
+        "phases": {
+          "sources": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 115.96,
+            "p95_ms": 164.91,
+            "p99_ms": 164.91
+          },
+          "save": {
+            "requests": 40,
+            "status": {
+              "200": 40
+            },
+            "p50_ms": 251.87,
+            "p95_ms": 332.62,
+            "p99_ms": 372.16
+          },
+          "revisions": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 115.32,
+            "p95_ms": 228.15,
+            "p99_ms": 228.15
+          },
+          "report": {
+            "requests": 5,
+            "status": {
+              "200": 5
+            },
+            "p50_ms": 320.01,
+            "p95_ms": 351.83,
+            "p99_ms": 351.83
+          },
+          "create_exam": {
+            "requests": 4,
+            "status": {
+              "201": 4
+            },
+            "p50_ms": 269.17,
+            "p95_ms": 326.68,
+            "p99_ms": 326.68
+          },
+          "training_plan": {
+            "requests": 4,
+            "status": {
+              "201": 4
+            },
+            "p50_ms": 284.12,
+            "p95_ms": 299.85,
+            "p99_ms": 299.85
+          },
+          "pdf": {
+            "requests": 2,
+            "status": {
+              "200": 2
+            },
+            "p50_ms": 216.66,
+            "p95_ms": 268.17,
+            "p99_ms": 268.17
+          },
+          "ingest": {
+            "requests": 4,
+            "status": {
+              "201": 4
+            },
+            "p50_ms": 338.98,
+            "p95_ms": 380.79,
+            "p99_ms": 380.79
+          },
+          "latest_job": {
+            "requests": 4,
+            "status": {
+              "200": 4
+            },
+            "p50_ms": 43.08,
+            "p95_ms": 53.05,
+            "p99_ms": 53.05
+          },
+          "weekly": {
+            "requests": 9,
+            "status": {
+              "200": 9
+            },
+            "p50_ms": 515.26,
+            "p95_ms": 934.28,
+            "p99_ms": 934.28
+          },
+          "progress": {
+            "requests": 4,
+            "status": {
+              "200": 4
+            },
+            "p50_ms": 486.83,
+            "p95_ms": 2926.15,
+            "p99_ms": 2926.15
+          },
+          "overview": {
+            "requests": 40,
+            "status": {
+              "200": 40
+            },
+            "p50_ms": 328.96,
+            "p95_ms": 537.82,
+            "p99_ms": 576.14
+          },
+          "submit": {
+            "requests": 20,
+            "status": {
+              "200": 20
+            },
+            "p50_ms": 295.18,
+            "p95_ms": 338.06,
+            "p99_ms": 403.85
+          },
+          "login": {
+            "requests": 1,
+            "status": {
+              "200": 1
+            },
+            "p50_ms": 321.45,
+            "p95_ms": 321.45,
+            "p99_ms": 321.45
+          }
+        }
+      }
+    ]
+  },
+  "expected_correct_per_exam": 10,
+  "readers": 3,
+  "questions_per_exam": 20,
+  "grading_jobs": {
+    "completed": 20,
+    "failed": 0,
+    "samples": 20,
+    "wait_p95_ms": 1864,
+    "run_p95_ms": 313
+  },
+  "history_weeks_per_reader": 26,
+  "weekly_readers_per_burst": 3,
+  "chapters_per_writer": 20,
+  "tenant_pool_limit": 0,
+  "producers": 2,
+  "producer_every": 5,
+  "pause_ms": 0,
+  "with_files": true,
+  "expected_per_kind": 12,
+  "verified_creations": {
+    "create_exam": 12,
+    "ingest": 12,
+    "training_plan": 12
+  },
+  "creation_jobs": {
+    "ingest": {
+      "completed": 12,
+      "failed": 0,
+      "samples": 12,
+      "wait_p95_ms": 1865,
+      "run_p95_ms": 234
+    },
+    "create_exam": {
+      "completed": 12,
+      "failed": 0,
+      "samples": 12,
+      "wait_p95_ms": 1346,
+      "run_p95_ms": 297
+    },
+    "training_plan": {
+      "completed": 12,
+      "failed": 0,
+      "samples": 12,
+      "wait_p95_ms": 1142,
+      "run_p95_ms": 235
+    }
+  },
+  "p95_targets_ms": {
+    "save": 500,
+    "submit": 1000,
+    "overview": 800
+  },
+  "p95_targets_met": true,
+  "requests": 1106,
+  "burst_seconds": 69.473,
+  "requests_per_second": 15.92,
+  "phases": {
+    "save": {
+      "requests": 440,
+      "status": {
+        "200": 440
+      },
+      "p50_ms": 230.39,
+      "p95_ms": 416.67,
+      "p99_ms": 468.34
+    },
+    "sources": {
+      "requests": 22,
+      "status": {
+        "200": 22
+      },
+      "p50_ms": 131.07,
+      "p95_ms": 284.64,
+      "p99_ms": 366.93
+    },
+    "revisions": {
+      "requests": 22,
+      "status": {
+        "200": 22
+      },
+      "p50_ms": 134.81,
+      "p95_ms": 261.75,
+      "p99_ms": 367.76
+    },
+    "report": {
+      "requests": 25,
+      "status": {
+        "200": 25
+      },
+      "p50_ms": 191.57,
+      "p95_ms": 351.83,
+      "p99_ms": 433.98
+    },
+    "create_exam": {
+      "requests": 12,
+      "status": {
+        "201": 12
+      },
+      "p50_ms": 296.72,
+      "p95_ms": 457.67,
+      "p99_ms": 457.67
+    },
+    "login": {
+      "requests": 2,
+      "status": {
+        "200": 2
+      },
+      "p50_ms": 321.45,
+      "p95_ms": 467.27,
+      "p99_ms": 467.27
+    },
+    "ingest": {
+      "requests": 12,
+      "status": {
+        "201": 12
+      },
+      "p50_ms": 341.62,
+      "p95_ms": 500.35,
+      "p99_ms": 500.35
+    },
+    "training_plan": {
+      "requests": 12,
+      "status": {
+        "201": 12
+      },
+      "p50_ms": 285.55,
+      "p95_ms": 479.5,
+      "p99_ms": 479.5
+    },
+    "latest_job": {
+      "requests": 12,
+      "status": {
+        "200": 12
+      },
+      "p50_ms": 47.77,
+      "p95_ms": 74.89,
+      "p99_ms": 74.89
+    },
+    "weekly": {
+      "requests": 69,
+      "status": {
+        "200": 69
+      },
+      "p50_ms": 372.17,
+      "p95_ms": 934.28,
+      "p99_ms": 1105.28
+    },
+    "pdf": {
+      "requests": 6,
+      "status": {
+        "200": 6
+      },
+      "p50_ms": 246.58,
+      "p95_ms": 755.36,
+      "p99_ms": 755.36
+    },
+    "progress": {
+      "requests": 12,
+      "status": {
+        "200": 12
+      },
+      "p50_ms": 486.83,
+      "p95_ms": 2926.15,
+      "p99_ms": 2926.15
+    },
+    "overview": {
+      "requests": 440,
+      "status": {
+        "200": 440
+      },
+      "p50_ms": 324.02,
+      "p95_ms": 479.42,
+      "p99_ms": 551.7
+    },
+    "submit": {
+      "requests": 20,
+      "status": {
+        "200": 20
+      },
+      "p50_ms": 295.18,
+      "p95_ms": 338.06,
+      "p99_ms": 403.85
+    }
+  },
+  "verified_last_answers": 20,
+  "verified_grades": 20,
+  "verified_weekly_reports": 20,
+  "submit_to_verified_seconds": 3.768,
+  "capacity": {
+    "lanes": {
+      "general": {
+        "active": 1,
+        "peak": 20,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 572,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 12,
+        "limit": 24
+      },
+      "exam_write": {
+        "active": 0,
+        "peak": 12,
+        "waiting": 0,
+        "delayed": 184,
+        "completed": 460,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 0,
+        "limit": 12
+      },
+      "upload": {
+        "active": 0,
+        "peak": 2,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 12,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 6,
+        "limit": 2
+      },
+      "expensive": {
+        "active": 0,
+        "peak": 4,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 75,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 63,
+        "limit": 4
+      },
+      "login": {
+        "active": 0,
+        "peak": 1,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 28,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 0,
+        "limit": 2
+      },
+      "stream": {
+        "active": 0,
+        "peak": 2,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 12,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 0,
+        "limit": 48
+      }
+    },
+    "submission": {
+      "samples": 20,
+      "p95_ms": {
+        "admission": 82,
+        "auth": 21,
+        "routing": 7,
+        "freeze": 38,
+        "stage": 19,
+        "commit": 23,
+        "response": 28
+      },
+      "total_p95_ms": 156
+    },
+    "history_reads": {
+      "limit": 1,
+      "wait_ms": 5000,
+      "oldest_wait_ms": 0,
+      "recent_timeout": false,
+      "active": 0,
+      "peak": 1,
+      "waiting": 0,
+      "delayed": 46,
+      "completed": 69,
+      "timed_out": 0
+    },
+    "history_cache": {
+      "entries": 0,
+      "bytes": 0,
+      "limit_mb": 8,
+      "hits": 0,
+      "misses": 0,
+      "evictions": 0,
+      "oversized": 0
+    },
+    "history_yield_ms": 500,
+    "resources": {
+      "cpu_percent": 108.6,
+      "sample_seconds": 2.0,
+      "rss_bytes": 154447872,
+      "group_bytes": null,
+      "group_limit_bytes": null,
+      "temp_free_bytes": 721437212672,
+      "age_seconds": 1.0,
+      "window": {
+        "seconds": 300,
+        "samples": 43,
+        "cpu_peak_percent": 117.2,
+        "rss_peak_bytes": 160485376,
+        "group_peak_bytes": null,
+        "temp_min_free_bytes": 721437212672,
+        "sustained_memory_high": false
+      }
+    },
+    "uptime_seconds": 85,
+    "exam_write_backlog": 24,
+    "exam_write_wait_ms": 2000,
+    "creation_yield_ms": 800
+  },
+  "passed": true,
+  "client_process": "separate",
+  "recovery": {
+    "verified": true,
+    "accounts": 26,
+    "revoked_sessions": 28,
+    "verified_rows": {
+      "subjects": 29,
+      "knowledge_points": 1078,
+      "exams": 581,
+      "questions": 11392,
+      "exam_attempts": 569,
+      "answers": 11380,
+      "study_plans": 20,
+      "study_chapters": 400,
+      "review_cards": 746,
+      "mastery": 920,
+      "jobs": 56,
+      "grade_revisions": 60,
+      "training_sessions": 1083,
+      "training_items": 2733,
+      "review_events": 546
+    },
+    "archive_bytes": 1903091,
+    "backup_seconds": 0.918,
+    "restore_seconds": 0.4,
+    "verification_seconds": 0.282
+  }
+}

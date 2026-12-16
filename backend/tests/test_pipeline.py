@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 MATERIAL = """第一章 数据结构与线性表
 线性表是由相同类型元素构成的有限序列，元素之间是一对一的线性关系。
 线性表的顺序存储使用一块连续内存，随机访问的时间复杂度是 O(1)，但插入和删除需要移动元素。
@@ -183,6 +185,43 @@ def test_material_upload_rejects_unknown_type(client, subject_id) -> None:
         data={"subject_id": subject_id},
     )
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("invalid_file", "status_code"),
+    [
+        (("unsupported.rar", b"binary", "application/octet-stream"), 400),
+        (("empty.txt", b"", "text/plain"), 400),
+        (("oversized.txt", b"x" * (10 * 1024 * 1024 + 1), "text/plain"), 413),
+    ],
+    ids=["unsupported-type", "empty-file", "size-limit"],
+)
+def test_material_upload_rejects_invalid_batch_without_partial_import(
+    client, subject_id, invalid_file, status_code
+) -> None:
+    before_ids = {
+        material["id"]
+        for material in client.get(
+            "/api/materials", params={"subject_id": subject_id}
+        ).json()
+    }
+    response = client.post(
+        "/api/materials",
+        files=[
+            ("files", ("valid.txt", b"valid sample material", "text/plain")),
+            ("files", invalid_file),
+        ],
+        data={"subject_id": subject_id},
+    )
+    assert response.status_code == status_code, response.text
+
+    after_ids = {
+        material["id"]
+        for material in client.get(
+            "/api/materials", params={"subject_id": subject_id}
+        ).json()
+    }
+    assert after_ids == before_ids
 
 
 def test_upload_docx_and_reparse(client, subject_id, tmp_path) -> None:

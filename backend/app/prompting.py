@@ -24,7 +24,17 @@ PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
 
 _HEADER_RE = re.compile(r"<!--\s*key:\s*([a-z_0-9]+)\s*-->")
 _VERSION_RE = re.compile(r"<!--\s*version:\s*([\w.\-]+)\s*-->")
-_PLACEHOLDER_RE = re.compile(r"\{\{\s*([a-z_0-9]+)\s*\}\}")
+_PLACEHOLDER_RE = re.compile(r"\{\{\s*([a-zA-Z_0-9]+)\s*\}\}")
+
+
+def _substitute(template: str, values: dict[str, object]) -> str:
+    def _sub(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name not in values:
+            return match.group(0)
+        return str(values[name])
+
+    return _PLACEHOLDER_RE.sub(_sub, template)
 
 
 @dataclass(frozen=True)
@@ -35,13 +45,13 @@ class Prompt:
     user: str
 
     def render(self, **values: object) -> str:
-        def _sub(match: re.Match[str]) -> str:
-            name = match.group(1)
-            if name not in values:
-                return match.group(0)
-            return str(values[name])
+        return _substitute(self.user, values)
 
-        return _PLACEHOLDER_RE.sub(_sub, self.user)
+    def render_system(self, **values: object) -> str:
+        return _substitute(self.system, values)
+
+    def render_parts(self, **values: object) -> tuple[str, str]:
+        return _substitute(self.system, values), _substitute(self.user, values)
 
 
 @lru_cache(maxsize=None)

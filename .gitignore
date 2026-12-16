@@ -21,6 +21,11 @@ logs/
 # Env & secrets
 .env
 .env.local
+.env.*
+!.env.example
+!**/.env.example
+runtime/
+backups/
 
 # OS / editor
 .DS_Store

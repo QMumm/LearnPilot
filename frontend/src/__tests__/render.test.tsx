@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderToString } from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,7 +10,7 @@ import { SubjectProvider } from "../lib/subject";
 const ROUTES = [
   "/",
   "/materials",
-  "/material/missing",
+  "/materials/missing",
   "/exams",
   "/exams/new",
   "/exams/missing",
@@ -25,11 +25,12 @@ const ROUTES = [
   "/not-a-route",
 ];
 
-function renderAt(path: string): string {
+async function renderAt(path: string): Promise<string> {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  return renderToString(
+  const errors: unknown[] = [];
+  const stream = await renderToReadableStream(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <SubjectProvider>
@@ -39,7 +40,11 @@ function renderAt(path: string): string {
         </SubjectProvider>
       </MemoryRouter>
     </QueryClientProvider>,
+    { onError: (error) => { errors.push(error); } },
   );
+  await stream.allReady;
+  if (errors.length) throw errors[0];
+  return new Response(stream).text();
 }
 
 describe("app shell", () => {
@@ -50,14 +55,14 @@ describe("app shell", () => {
     );
   });
 
-  it.each(ROUTES)("renders %s without throwing", (path) => {
-    const html = renderAt(path);
+  it.each(ROUTES)("renders %s without throwing", async (path) => {
+    const html = await renderAt(path);
     expect(html.length).toBeGreaterThan(40);
     expect(html).not.toContain("root container missing");
   });
 
-  it("renders navigation and brand on the dashboard", () => {
-    const html = renderAt("/");
+  it("renders navigation and brand on the dashboard", async () => {
+    const html = await renderAt("/");
     expect(html).toContain("LearnPilot");
     expect(html).toContain("资料库");
     expect(html).toContain("薄弱点");

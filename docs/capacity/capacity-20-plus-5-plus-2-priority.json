@@ -1,0 +1,212 @@
+{
+  "mode": "loopback-mock",
+  "users": 20,
+  "rounds": 60,
+  "readers": 5,
+  "questions_per_exam": 20,
+  "grading_jobs": {
+    "completed": 20,
+    "failed": 0,
+    "samples": 20,
+    "wait_p95_ms": 419,
+    "run_p95_ms": 157
+  },
+  "chapters_per_writer": 20,
+  "tenant_pool_limit": 32,
+  "producers": 2,
+  "producer_every": 5,
+  "pause_ms": 1500,
+  "expected_per_kind": 26,
+  "verified_creations": {
+    "training_plan": 26,
+    "ingest": 26,
+    "create_exam": 26
+  },
+  "creation_jobs": {
+    "ingest": {
+      "completed": 26,
+      "failed": 0,
+      "samples": 26,
+      "wait_p95_ms": 329,
+      "run_p95_ms": 47
+    },
+    "create_exam": {
+      "completed": 26,
+      "failed": 0,
+      "samples": 26,
+      "wait_p95_ms": 141,
+      "run_p95_ms": 110
+    },
+    "training_plan": {
+      "completed": 26,
+      "failed": 0,
+      "samples": 26,
+      "wait_p95_ms": 138,
+      "run_p95_ms": 78
+    }
+  },
+  "p95_targets_ms": {
+    "save": 500,
+    "submit": 1000,
+    "overview": 800
+  },
+  "p95_targets_met": false,
+  "requests": 2803,
+  "burst_seconds": 142.624,
+  "requests_per_second": 19.65,
+  "phases": {
+    "overview": {
+      "requests": 1200,
+      "status": {
+        "200": 1200
+      },
+      "p50_ms": 325.51,
+      "p95_ms": 474.62,
+      "p99_ms": 627.66
+    },
+    "save": {
+      "requests": 1200,
+      "status": {
+        "200": 1200
+      },
+      "p50_ms": 247.65,
+      "p95_ms": 366.91,
+      "p99_ms": 413.7
+    },
+    "sources": {
+      "requests": 100,
+      "status": {
+        "200": 100
+      },
+      "p50_ms": 158.51,
+      "p95_ms": 271.24,
+      "p99_ms": 356.06
+    },
+    "revisions": {
+      "requests": 100,
+      "status": {
+        "200": 100
+      },
+      "p50_ms": 155.49,
+      "p95_ms": 248.71,
+      "p99_ms": 291.92
+    },
+    "report": {
+      "requests": 105,
+      "status": {
+        "200": 105
+      },
+      "p50_ms": 167.42,
+      "p95_ms": 371.9,
+      "p99_ms": 930.18
+    },
+    "training_plan": {
+      "requests": 26,
+      "status": {
+        "201": 26
+      },
+      "p50_ms": 444.28,
+      "p95_ms": 1397.77,
+      "p99_ms": 1400.12
+    },
+    "ingest": {
+      "requests": 26,
+      "status": {
+        "201": 26
+      },
+      "p50_ms": 487.95,
+      "p95_ms": 1444.01,
+      "p99_ms": 1464.55
+    },
+    "create_exam": {
+      "requests": 26,
+      "status": {
+        "201": 26
+      },
+      "p50_ms": 465.29,
+      "p95_ms": 1205.69,
+      "p99_ms": 1438.99
+    },
+    "submit": {
+      "requests": 20,
+      "status": {
+        "200": 20
+      },
+      "p50_ms": 1013.36,
+      "p95_ms": 1516.7,
+      "p99_ms": 1519.29
+    }
+  },
+  "verified_last_answers": 20,
+  "verified_grades": 20,
+  "submit_to_verified_seconds": 1.961,
+  "capacity": {
+    "uptime_seconds": 158,
+    "exam_write_backlog": 24,
+    "exam_write_wait_ms": 2000,
+    "creation_yield_ms": 800,
+    "lanes": {
+      "general": {
+        "active": 0,
+        "peak": 20,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 1655,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 52,
+        "limit": 24
+      },
+      "exam_write": {
+        "active": 0,
+        "peak": 12,
+        "waiting": 0,
+        "delayed": 488,
+        "completed": 1220,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 5,
+        "yielded": 0,
+        "limit": 12
+      },
+      "upload": {
+        "active": 0,
+        "peak": 2,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 26,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 2,
+        "yielded": 26,
+        "limit": 2
+      },
+      "expensive": {
+        "active": 0,
+        "peak": 1,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 27,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 0,
+        "limit": 4
+      },
+      "stream": {
+        "active": 0,
+        "peak": 0,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 0,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "yielded": 0,
+        "limit": 48
+      }
+    }
+  },
+  "passed": true
+}

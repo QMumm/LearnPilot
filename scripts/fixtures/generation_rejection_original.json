@@ -1,0 +1,81 @@
+{
+  "provenance": {
+    "source_report": "logs/real-quality-rubric-integrated-20261207.json",
+    "source_sha256": "d4ef5d686a614cafc0a97afe695a66dc6574a32716f0684cc1ea4947db2d3ae4",
+    "description": "Original failed calculation batch; the source quote joins non-contiguous source spans."
+  },
+  "case": {
+    "id": "real_formula_quote_mismatch",
+    "title": "一元二次函数与公式",
+    "text": "一元二次函数的一般形式为 f(x)=ax^2+bx+c，其中 a 不等于零。二次函数图像的对称轴为 x=-b/(2a)，对称轴通过抛物线的顶点。对于一元二次方程 ax^2+bx+c=0，判别式为 Δ=b^2-4ac。判别式大于零时方程有两个不同的实数根。判别式等于零时方程有两个相等的实数根。判别式小于零时方程没有实数根。",
+    "kp_names": [
+      "二次函数",
+      "判别式"
+    ],
+    "expected": "ready",
+    "specs": [
+      {
+        "type": "calc",
+        "count": 1,
+        "points": 10
+      }
+    ]
+  },
+  "generated_exam": {
+    "questions": [
+      {
+        "type": "calc",
+        "stem": "已知关于 x 的一元二次方程 ax^2+bx+c=0（a≠0）。(1) 写出该方程判别式 Δ 的表达式；(2) 若该方程有两个相等的实数根，判别式应满足什么条件？请结合判别式的定义说明理由。",
+        "options": [],
+        "answer": {
+          "model_answer": "Δ=b^2-4ac；当方程有两个相等的实数根时，Δ=0。因为资料指出：判别式为 Δ=b^2-4ac；判别式等于零时方程有两个相等的实数根。",
+          "key_points": [
+            "正确写出判别式表达式 Δ=b^2-4ac",
+            "指出两个相等实数根对应条件 Δ=0",
+            "说明该结论依据判别式与根的关系"
+          ]
+        },
+        "explanation": "由资料可知，对于一元二次方程 ax^2+bx+c=0，判别式定义为 Δ=b^2-4ac。资料进一步说明：判别式等于零时方程有两个相等的实数根。因此本题第一问应直接写出 Δ=b^2-4ac，第二问应得出 Δ=0 这一条件，并指出该结论来自判别式与方程根的个数关系这一原文依据，而不能笼统地说“判别式为正或为负”，那样混淆了相等实根与两个不同实根、无实根的条件。",
+        "rubric": [
+          {
+            "point": "正确写出判别式表达式 Δ=b^2-4ac",
+            "weight": 0.34,
+            "keywords": [
+              "Δ",
+              "b^2-4ac",
+              "判别式"
+            ]
+          },
+          {
+            "point": "指出两个相等实数根对应条件 Δ=0",
+            "weight": 0.33,
+            "keywords": [
+              "相等",
+              "Δ=0",
+              "两个相等的实数根"
+            ]
+          },
+          {
+            "point": "说明该结论依据判别式与根的关系",
+            "weight": 0.33,
+            "keywords": [
+              "判别式",
+              "实数根",
+              "依据"
+            ]
+          }
+        ],
+        "difficulty": 3,
+        "kp_names": [
+          "二次函数",
+          "判别式"
+        ],
+        "source_indices": [
+          0
+        ],
+        "source_quote": "判别式为Δ=b^2-4ac。判别式等于零时方程有两个相等的实数根"
+      }
+    ]
+  },
+  "expected_rejection": "source_quote_mismatch"
+}

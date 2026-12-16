@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import String, case, cast, func, literal, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..constants import ATTEMPT_GRADED, OBJECTIVE_TYPES
@@ -14,9 +14,7 @@ from ..models import (
 )
 from ..serializers import question_detail, question_out
 from .llm import LLMError, llm_service
-
-INTERVALS = (1, 3, 7)
-
+from .review_settings import load_review_schedule
 
 class ReviewConflict(ValueError):
     """The schedule or client version no longer permits this retry."""
@@ -51,7 +49,7 @@ def sync_attempt_reviews(session: Session, attempt: ExamAttempt, questions, answ
     wrong_by_question: dict[str, list] = {}
     for answer, source in rows:
         question = question_map[answer.question_id]
-        if float(answer.score) < float(question.points):
+        if float(answer.score) + 1e-6 < float(question.points):
             wrong_by_question.setdefault(question.id, []).append((answer, source))
     cards = {
         card.question_id: card
@@ -118,10 +116,14 @@ def backfill_review_cards() -> None:
 
 
 def _card_payload(session: Session, card: ReviewCard, *, detail: bool = False,
-                  kp_names: dict[str, str] | None = None) -> dict:
-    question = session.get(Question, card.question_id)
-    exam = session.get(Exam, question.exam_id)
-    source = session.get(Answer, card.source_answer_id)
+                  kp_names: dict[str, str] | None = None,
+                  question: Question | None = None, exam: Exam | None = None,
+                  source: Answer | None = None) -> dict:
+    from ..public_errors import public_feedback
+
+    question = question or session.get(Question, card.question_id)
+    exam = exam or session.get(Exam, question.exam_id)
+    source = source or session.get(Answer, card.source_answer_id)
     if kp_names is None:
         kp_names = dict(session.execute(select(KnowledgePoint.id, KnowledgePoint.name).where(
             KnowledgePoint.id.in_(question.kp_ids_json or [])
@@ -132,7 +134,7 @@ def _card_payload(session: Session, card: ReviewCard, *, detail: bool = False,
         "source_attempt_id": card.source_attempt_id,
         "exam_title": exam.title,
         "question": question_detail(question) if detail else question_out(question),
-        "previous_response": source.response_json or {},
+        "previous_response": (source.response_json or {}) if source is not None else {},
         "wrong_count": card.wrong_count,
         "review_count": card.review_count,
         "streak": card.streak,
@@ -147,9 +149,7 @@ def _card_payload(session: Session, card: ReviewCard, *, detail: bool = False,
             ReviewEvent.card_id == card.id,
         ).order_by(ReviewEvent.created_at.desc(), ReviewEvent.id.desc()).limit(20)))
         payload.update({
-            "previous_feedback": {
-                k: v for k, v in (source.ai_feedback_json or {}).items() if not k.startswith("_")
-            },
+            "previous_feedback": public_feedback(source.ai_feedback_json) if source is not None else {},
             "history": [{
                 "id": event.id,
                 "response": event.response_json,
@@ -165,7 +165,7 @@ def _card_payload(session: Session, card: ReviewCard, *, detail: bool = False,
 def list_reviews(*, subject_id: str | None = None, status: str = "due", query: str = "",
                  page: int = 1, page_size: int = 20) -> dict:
     with db_session() as session:
-        base = select(ReviewCard).join(Question, Question.id == ReviewCard.question_id).join(
+        base = select(ReviewCard, Question, Exam).join(Question, Question.id == ReviewCard.question_id).join(
             Exam, Exam.id == Question.exam_id,
         )
         scope = [ReviewCard.subject_id == subject_id] if subject_id else []
@@ -183,19 +183,53 @@ def list_reviews(*, subject_id: str | None = None, status: str = "due", query: s
             base = base.where(ReviewCard.status == status)
         text = query.strip()
         if text:
+            # Match every linked knowledge point without truncating the ID
+            # list or expanding it into an unbounded chain of OR conditions.
+            # IDs are generated hex strings, so quoted JSON membership can
+            # use the same portable text comparison on SQLite/PostgreSQL.
+            kp_match = select(KnowledgePoint.id).where(
+                KnowledgePoint.subject_id == ReviewCard.subject_id,
+                KnowledgePoint.name.contains(text, autoescape=True),
+                cast(Question.kp_ids_json, String).contains(
+                    literal('"') + KnowledgePoint.id + literal('"')
+                ),
+            ).exists()
             base = base.where(or_(
                 Question.stem.contains(text, autoescape=True),
                 Exam.title.contains(text, autoescape=True),
+                kp_match,
             ))
-        count = session.scalar(select(func.count()).select_from(base.subquery())) or 0
-        cards = list(session.scalars(base.order_by(
+        count_query = base.with_only_columns(ReviewCard.id).order_by(None)
+        count = session.scalar(select(func.count()).select_from(count_query.subquery())) or 0
+        cards = list(session.execute(base.order_by(
             ReviewCard.due_at, ReviewCard.created_at, ReviewCard.id,
         ).offset((page - 1) * page_size).limit(page_size)))
-        kp_names = dict(session.execute(select(KnowledgePoint.id, KnowledgePoint.name).where(
-            KnowledgePoint.subject_id == subject_id,
-        ) if subject_id else select(KnowledgePoint.id, KnowledgePoint.name)).all())
+        source_ids = {card.source_answer_id for card, _question, _exam in cards}
+        source_answers = {
+            answer.id: answer
+            for answer in session.scalars(select(Answer).where(Answer.id.in_(source_ids)))
+        } if source_ids else {}
+        kp_ids = {
+            kp_id
+            for _card, question, _exam in cards
+            for kp_id in question.kp_ids_json or []
+        }
+        kp_query = select(KnowledgePoint.id, KnowledgePoint.name)
+        if kp_ids:
+            kp_query = kp_query.where(KnowledgePoint.id.in_(kp_ids))
+            if subject_id:
+                kp_query = kp_query.where(KnowledgePoint.subject_id == subject_id)
+            kp_names = dict(session.execute(kp_query).all())
+        else:
+            kp_names = {}
         return {
-            "items": [_card_payload(session, card, kp_names=kp_names) for card in cards],
+            "items": [
+                _card_payload(
+                    session, card, kp_names=kp_names, question=question, exam=exam,
+                    source=source_answers.get(card.source_answer_id),
+                )
+                for card, question, exam in cards
+            ],
             "total": int(count), "page": page, "page_size": page_size,
             "stats": {"total": int(total), "active": int(active or 0),
                       "due": int(due or 0), "mastered": int(mastered or 0)},
@@ -220,23 +254,26 @@ def _check_retry(card: ReviewCard, expected_review_count: int, now) -> None:
 
 
 def _grade_response(question: Question, response: dict) -> tuple[bool, float, dict, str]:
-    from .grading import grade_objective, grade_subjective_payload
+    from .grading import _has_response, _response_text, grade_objective, grade_subjective_payload
 
     if question.type in OBJECTIVE_TYPES:
         correct, score, feedback = grade_objective(question, response)
         return correct, score, feedback, "auto"
+    if not _has_response(response):
+        return False, 0.0, {"verdict": "未作答", "detail": "该题未作答，计 0 分。"}, "auto"
     feedback, score, source = grade_subjective_payload(
         stem=question.stem, points=question.points,
         answer_json=question.answer_json or {}, rubric_json=question.rubric_json or [],
-        response=str(response.get("text") or ""), service=llm_service(),
+        response=_response_text(response), service=llm_service(), allow_manual=False,
     )
     if source == "fallback":
         raise LLMError("本次主观题判分未完成，请稍后重试；复习进度未变更")
-    return score >= question.points, score, feedback, source
+    return score + 1e-6 >= question.points, score, feedback, source
 
 
 def answer_review(card_id: str, response: dict, expected_review_count: int) -> dict:
     from .grading import bump_mastery
+    from ..mastery_safety import lock_learning_subject
 
     # Release the read session while an AI call may run and write its audit log.
     with db_session() as session:
@@ -245,14 +282,19 @@ def answer_review(card_id: str, response: dict, expected_review_count: int) -> d
             raise LookupError("错题记录不存在")
         _check_retry(card, expected_review_count, utcnow())
         source_answer_id = card.source_answer_id
+        subject_id = card.subject_id
         question = session.get(Question, card.question_id)
     correct, score, feedback, source = _grade_response(question, response)
     if source == "fallback":
         raise LLMError("本次主观题判分未完成，请稍后重试；复习进度未变更")
     # Full marks are required, including for partially-correct fill/essay items.
-    correct = bool(correct) and score >= question.points
+    correct = bool(correct) and score + 1e-6 >= question.points
     now = utcnow()
     with db_session() as session:
+        try:
+            lock_learning_subject(session, subject_id)
+        except ValueError as exc:
+            raise LookupError("错题记录不存在") from exc
         card = session.get(ReviewCard, card_id)
         if card is None:
             raise LookupError("错题记录不存在")
@@ -260,7 +302,9 @@ def answer_review(card_id: str, response: dict, expected_review_count: int) -> d
         if card.source_answer_id != source_answer_id:
             raise ReviewConflict("该题有新的考试错答，请刷新后重新复习")
         streak = card.streak + 1 if correct else 0
-        interval = INTERVALS[min(streak - 1, len(INTERVALS) - 1)] if correct else 1
+        schedule = load_review_schedule(session)
+        intervals = schedule.intervals_days
+        interval = intervals[min(streak - 1, len(intervals) - 1)] if correct else schedule.failure_days
         result = session.execute(update(ReviewCard).where(
             ReviewCard.id == card_id,
             ReviewCard.review_count == expected_review_count,
@@ -268,7 +312,7 @@ def answer_review(card_id: str, response: dict, expected_review_count: int) -> d
             ReviewCard.status == "active", ReviewCard.due_at <= now,
         ).values(
             review_count=expected_review_count + 1, streak=streak,
-            interval_days=interval, status="mastered" if streak >= len(INTERVALS) else "active",
+            interval_days=interval, status="mastered" if streak >= len(intervals) else "active",
             due_at=now + timedelta(days=interval), last_reviewed_at=now,
         ))
         if result.rowcount != 1:

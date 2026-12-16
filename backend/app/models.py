@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
     Integer,
     JSON,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -61,12 +63,34 @@ class Material(Base):
     kp_count: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     error: Mapped[str] = mapped_column(Text, default="")
+    extraction_report_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     chunks: Mapped[list["MaterialChunk"]] = relationship(
         back_populates="material", cascade="all, delete-orphan", order_by="MaterialChunk.ordinal"
     )
+
+
+class OcrReview(Base):
+    """Only confirmed pages may be read by the ingestion pipeline."""
+
+    __tablename__ = "ocr_reviews"
+
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id", ondelete="CASCADE"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    pages_json: Mapped[list] = mapped_column(JSON, default=list)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(String(240), default="")
+
+
+class OcrPreview(Base):
+    __tablename__ = "ocr_previews"
+
+    material_id: Mapped[str] = mapped_column(ForeignKey("ocr_reviews.material_id", ondelete="CASCADE"), primary_key=True)
+    page: Mapped[int] = mapped_column(Integer, primary_key=True)
+    jpeg: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class MaterialChunk(Base):
@@ -83,6 +107,41 @@ class MaterialChunk(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     material: Mapped[Material] = relationship(back_populates="chunks")
+
+
+class GenerationRequest(Base):
+    """A committed generation intent remains consumed even if its result is removed."""
+
+    __tablename__ = "generation_requests"
+
+    subject_id: Mapped[str] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(24), primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    ref_id: Mapped[str] = mapped_column(String(32))
+
+
+class StudyPlan(Base):
+    __tablename__ = "study_plans"
+
+    subject_id: Mapped[str] = mapped_column(ForeignKey("subjects.id", ondelete="CASCADE"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    exam_date: Mapped[date] = mapped_column(Date)
+    daily_minutes: Mapped[int] = mapped_column(Integer)
+    time_zone: Mapped[str] = mapped_column(String(80))
+    paused: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class StudyChapter(Base):
+    __tablename__ = "study_chapters"
+
+    subject_id: Mapped[str] = mapped_column(ForeignKey("study_plans.subject_id", ondelete="CASCADE"), primary_key=True)
+    chunk_id: Mapped[str] = mapped_column(ForeignKey("material_chunks.id", ondelete="CASCADE"), primary_key=True, index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    deferred_until: Mapped[date | None] = mapped_column(Date)
+    skipped: Mapped[bool] = mapped_column(Boolean, default=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    minutes: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class KnowledgePoint(Base):
@@ -152,6 +211,8 @@ class Question(Base):
     points: Mapped[float] = mapped_column(Float, default=5.0)
     kp_ids_json: Mapped[list] = mapped_column(JSON, default=list)
     source_chunk_ids_json: Mapped[list] = mapped_column(JSON, default=list)
+    source_span_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    solution_shown_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     exam: Mapped[Exam] = relationship(back_populates="questions")
@@ -204,6 +265,34 @@ class Answer(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     attempt: Mapped[ExamAttempt] = relationship(back_populates="answers")
+
+
+class QuestionIssue(Base):
+    """One editable flag per learner attempt and immutable exam question."""
+
+    __tablename__ = "question_issues"
+
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("exam_attempts.id", ondelete="CASCADE"), primary_key=True)
+    question_id: Mapped[str] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True, index=True)
+    category: Mapped[str] = mapped_column(String(24))
+    note: Mapped[str] = mapped_column(String(500))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class GradeRevision(Base):
+    """Append-only changes to the score of one answer, in commit order."""
+
+    __tablename__ = "grade_revisions"
+
+    attempt_id: Mapped[str] = mapped_column(ForeignKey("exam_attempts.id", ondelete="CASCADE"), primary_key=True)
+    question_id: Mapped[str] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True, index=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    previous_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    previous_source: Mapped[str] = mapped_column(String(16))
+    previous_pending: Mapped[bool] = mapped_column(Boolean)
+    score: Mapped[float] = mapped_column(Float)
+    reason: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class ReviewCard(Base):
@@ -316,6 +405,7 @@ class TrainingItem(Base):
     kp_id: Mapped[str] = mapped_column(String(32), default="")
     payload_json: Mapped[dict] = mapped_column(JSON, default=dict)
     answered: Mapped[bool] = mapped_column(Boolean, default=False)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     correct: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     response_json: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -360,6 +450,11 @@ class Job(Base):
     message: Mapped[str] = mapped_column(Text, default="")
     error: Mapped[str] = mapped_column(Text, default="")
     payload_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    # A database-backed lease prevents a second process from claiming a live
+    # task while still allowing a crashed worker's task to be retried.
+    worker_id: Mapped[str] = mapped_column(String(96), default="", index=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

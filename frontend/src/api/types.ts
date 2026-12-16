@@ -1,5 +1,71 @@
 export type QuestionType = "single" | "multiple" | "truefalse" | "fill" | "short" | "calc";
 
+export interface AuthUser {
+  id: string;
+  username: string;
+  is_admin: boolean;
+  is_active: boolean;
+}
+
+export interface AccountActivity {
+  account: string; purpose: string; model: string | null;
+  samples: number; failed: number; wait_p95_ms: number | null; run_p95_ms: number;
+  reported_tokens: number | null; unknown_usage: number | null;
+}
+
+export interface CapacitySnapshot {
+  resources?: {
+    cpu_percent: number | null; sample_seconds: number | null; rss_bytes: number | null;
+    group_bytes: number | null; group_limit_bytes: number | null;
+    temp_free_bytes?: number | null; age_seconds?: number;
+    window?: {
+      seconds: number; samples: number; cpu_peak_percent: number | null; rss_peak_bytes: number | null;
+      group_peak_bytes: number | null; temp_min_free_bytes: number | null; sustained_memory_high: boolean;
+    };
+  };
+  history_cache?: {
+    entries: number; bytes: number; limit_mb: number; hits: number; misses: number; evictions: number; oversized: number;
+  };
+  ocr?: { enabled: boolean; alive: boolean; outstanding: number; limit: number; pages: number; failed: number; rejected: number };
+  submission?: {
+    samples: number;
+    total_p95_ms: number | null;
+    p95_ms: Record<"admission" | "auth" | "routing" | "freeze" | "stage" | "commit" | "response", number | null>;
+  };
+  account_jobs?: AccountActivity[];
+  account_requests?: AccountActivity[];
+  health?: {
+    warnings: ("workers_unavailable" | "queue_delayed" | "disk_unknown" | "disk_low" | "history_timeout" | "history_delayed" | "memory_high" | "memory_sustained" | "metrics_stale")[];
+    disk_free_mb: number | null; disk_warn_free_mb: number; queue_warn_seconds: number;
+  };
+  model: {
+    active: number; limit: number; busy: number; attempts: number; unknown_usage: number;
+    reported_tokens: number | null; daily_calls: number; daily_output_tokens: number; retry_budget_sec: number;
+  };
+  uptime_seconds: number;
+  exam_write_backlog: number;
+  exam_write_wait_ms: number;
+  creation_yield_ms?: number;
+  history_yield_ms?: number;
+  history_reads?: {
+    active: number; limit: number; peak: number; waiting: number; delayed: number;
+    completed: number; timed_out: number; wait_ms: number;
+    oldest_wait_ms?: number; recent_timeout?: boolean;
+  };
+  workers: {
+    configured: number; alive: number; pending_notifications: number; pending_grades: number; stopping: boolean;
+    oldest_notification_sec: number;
+    jobs: Record<"grade_attempt" | "create_exam" | "ingest" | "training_plan", {
+      completed: number; failed: number; samples: number; wait_p95_ms: number | null; run_p95_ms: number | null;
+    }>;
+  };
+  lanes: Record<"general" | "exam_write" | "upload" | "expensive" | "stream" | "login", {
+    active: number; limit: number; peak: number; waiting: number; delayed: number;
+    yielded?: number;
+    completed: number; rejected: number; errors_5xx: number; slow: number;
+  }>;
+}
+
 export interface Option {
   key: string;
   text: string;
@@ -30,7 +96,29 @@ export interface Job {
   finished_at: string | null;
 }
 
+export interface ExtractionReport {
+  status: "complete" | "partial" | "fallback";
+  total_chunks: number;
+  total_batches: number;
+  successful_batches: number;
+  failed_batches: number[];
+  ai_processed_chunks: number;
+  fallback_processed_chunks: number;
+  linked_chunks: number;
+  knowledge_point_count: number;
+  omitted_knowledge_point_count: number;
+}
+
+export interface OcrReview {
+  status: "available" | "queued" | "running" | "failed" | "draft" | "confirmed";
+  revision: number;
+  page_limit: number;
+  error: string;
+  pages: { text: string; confidence: number | null; low_confidence: boolean; check_symbols: boolean; elapsed_ms: number }[];
+}
+
 export interface Material {
+  ocr_status?: OcrReview["status"] | null;
   id: string;
   subject_id: string;
   title: string;
@@ -43,6 +131,7 @@ export interface Material {
   kp_count: number;
   status: "pending" | "parsing" | "extracting" | "ready" | "failed";
   error: string;
+  extraction_report?: ExtractionReport | null;
   created_at: string;
   updated_at: string;
 }
@@ -189,6 +278,8 @@ export interface ExamDetail extends Exam {
   questions: Question[];
   kp_names: string[];
   latest_attempt: Attempt | null;
+  attempts?: Attempt[];
+  job?: Job | null;
 }
 
 export interface AttemptDetail {
@@ -207,10 +298,37 @@ export interface KpBreakdownItem {
   mastery_score: number | null;
 }
 
+export type IssueCategory = "unsupported" | "ambiguous" | "answer" | "grading";
+
+export interface QuestionIssue {
+  category: IssueCategory;
+  note: string;
+  updated_at: string;
+}
+
+export interface QuestionSources {
+  chunks: (Pick<Chunk, "id" | "ordinal" | "heading" | "text"> & {
+    material_id: string;
+    material_title: string;
+    quote: string | null;
+  })[];
+  missing: number;
+}
+
+export interface GradeRevision {
+  revision: number;
+  previous_score: number | null;
+  previous_source: string;
+  previous_pending: boolean;
+  score: number;
+  reason: string;
+  created_at: string;
+}
+
 export interface AttemptReport {
   attempt: Attempt;
   exam: Exam;
-  questions: { question: QuestionDetail; answer: Answer }[];
+  questions: { question: QuestionDetail; answer: Answer; issue: QuestionIssue | null; revision: number }[];
   kp_breakdown: KpBreakdownItem[];
   tag_distribution: Record<string, number>;
   weakest_kp_ids: string[];
@@ -283,6 +401,52 @@ export interface TrainingItem {
   feedback: Record<string, unknown>;
 }
 
+export interface PracticeCounts { full_marks: number; total: number }
+
+export interface WeeklyReport {
+  subject_id: string;
+  week_start: string;
+  week_end: string;
+  time_zone: string;
+  refresh_at: string;
+  total_kp: number;
+  covered_kp: number;
+  covered_names: string[];
+  independent: PracticeCounts;
+  repeated: number;
+  manual: number;
+  incomplete_exams: number;
+  drills: number;
+  reviews: number;
+  chapters: number;
+  pair_page: number;
+  pair_page_size: number;
+  pair_total: number;
+  pair_improved: number;
+  pair_lost: number;
+  pairs: { kp_name: string; difficulty: number; initial_full: boolean; retest_full: boolean }[];
+  due_retests: number;
+  due_reviews: number;
+  weakest: { kp_id: string; kp_name: string; score: number }[];
+}
+
+export interface RetestTopic {
+  kp_id: string;
+  kp_name: string;
+  independent: PracticeCounts;
+  repeated: PracticeCounts;
+  after_solution: number;
+  manual: number;
+  paired_initial: PracticeCounts;
+  retested: PracticeCounts;
+  baseline_id: string | null;
+  due_at: string | null;
+  due: boolean;
+  difficulty: number | null;
+  session_id: string | null;
+  session_status: TrainingSession["status"] | null;
+}
+
 export interface TrainingSession {
   id: string;
   subject_id: string;
@@ -292,7 +456,11 @@ export interface TrainingSession {
   error: string;
   target_kp_ids: string[];
   target_kp_names: string[];
-  reason: { items?: { kp_id: string; reason: string; tag: string }[]; kp_names?: string[] };
+  reason: {
+    items?: { kp_id: string; reason: string; tag: string }[]; kp_names?: string[];
+    retest?: boolean;
+    difficulty?: { kp_id: string; level: number; reason: string }[];
+  };
   progress: {
     index?: number;
     total?: number;
@@ -313,6 +481,7 @@ export interface TrainingSession {
   created_at: string;
   updated_at: string;
   items: TrainingItem[];
+  job?: Job | null;
 }
 
 export interface AppSettings {
@@ -328,14 +497,66 @@ export interface AppSettings {
   options: { providers: { value: string; label: string }[]; models: string[] };
 }
 
+export interface SettingsInput {
+  provider?: AppSettings["provider"];
+  model?: string;
+  base_url?: string;
+  api_key?: string;
+  temperature?: number;
+}
+
+export interface ChapterOption {
+  material_id: string;
+  material_title: string;
+  chunk_id: string;
+  heading: string;
+}
+
+export interface ChapterSlot extends ChapterOption {
+  status: "done" | "skipped" | "scheduled" | "overflow" | "paused";
+  day: string | null;
+  minutes: number;
+  deferred_until: string | null;
+}
+
+export interface StudyGoal {
+  exam_date: string;
+  daily_minutes: number;
+  time_zone: string;
+  paused: boolean;
+}
+
+export interface StudyCalendar extends StudyGoal {
+  revision: number;
+  today: string;
+  refresh_at: string;
+  days_left: number;
+  spent_today: number;
+  chapters: ChapterSlot[];
+}
+
+export type StudyChange = { expected_revision: number } & (
+  | (StudyGoal & { chapter_ids: string[] })
+  | { today: string; chunk_id: string; action: "complete" | "skip" | "defer" | "restore" }
+);
+
 export interface StatsOverview {
+  study_plan?: StudyCalendar | null;
   subject_count: number;
   material_count: number;
   ready_material_count: number;
+  processing_material_count: number;
   kp_count: number;
+  measured_kp_count: number;
+  weak_kp_count: number;
+  overall_mastery: number;
+  resume_attempt_id: string | null;
+  resume_training_id: string | null;
+  unstarted_exam_id: string | null;
   exam_count: number;
   attempt_count: number;
   average_accuracy: number;
+  due_review_count?: number;
   weakest: Mastery[];
   recent_exams: Exam[];
   tag_distribution: Record<string, number>;
@@ -356,7 +577,13 @@ export interface ExamCreatePayload {
   material_ids: string[];
   kp_ids: string[];
   specs: QuestionSpec[];
+  exam_preset?: "custom" | "gaokao_math_new";
   difficulty: "easy" | "balanced" | "hard";
   time_limit_min: number;
   instructions: string;
+}
+
+export interface ReviewSchedule {
+  intervals_days: number[];
+  failure_days: number;
 }

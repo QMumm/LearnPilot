@@ -1,0 +1,106 @@
+{
+  "python": "3.12.14",
+  "sqlite": "3.53.1",
+  "system": "Windows",
+  "runs": [
+    {
+      "weeks": 8,
+      "answers": 1120,
+      "drills": 224,
+      "retests": 49,
+      "reviews": 56,
+      "weekly": {
+        "median_ms": 36.8,
+        "samples_ms": [
+          36.69,
+          67.73,
+          37.23,
+          36.68,
+          36.8
+        ],
+        "python_peak_bytes": 1419386,
+        "statements": 9,
+        "result_sha256": "47582d3e34349c9704989910a6f22a33e9769088bff5bd4aace02368efb25f48"
+      },
+      "retest_topics": {
+        "median_ms": 37.16,
+        "samples_ms": [
+          37.16,
+          39.96,
+          36.47,
+          35.88,
+          38.19
+        ],
+        "python_peak_bytes": 1429799,
+        "statements": 4,
+        "result_sha256": "29ee2cf6ef7923819ba925e5332737a4d95c6ffbf606be6f0b6341ac37d1c7a9"
+      }
+    },
+    {
+      "weeks": 104,
+      "answers": 14560,
+      "drills": 2912,
+      "retests": 721,
+      "reviews": 728,
+      "weekly": {
+        "median_ms": 466.19,
+        "samples_ms": [
+          473.6,
+          458.41,
+          466.19,
+          468.48,
+          462.55
+        ],
+        "python_peak_bytes": 11999752,
+        "statements": 9,
+        "result_sha256": "00938886ddfc3122b50c65c296cf03885c66260651a54b71f44f78e4f59698ae"
+      },
+      "retest_topics": {
+        "median_ms": 462.01,
+        "samples_ms": [
+          455.03,
+          456.51,
+          470.88,
+          462.01,
+          486.17
+        ],
+        "python_peak_bytes": 11997874,
+        "statements": 4,
+        "result_sha256": "051b17acfa8e87ddd4674b8f3e95f2f9d36a8d43f0af64bc4216acfcf5c284ce"
+      }
+    },
+    {
+      "weeks": 260,
+      "answers": 36400,
+      "drills": 7280,
+      "retests": 1813,
+      "reviews": 1820,
+      "weekly": {
+        "median_ms": 1164.22,
+        "samples_ms": [
+          1164.22,
+          1141.37,
+          1153.42,
+          1168.48,
+          1179.06
+        ],
+        "python_peak_bytes": 29350508,
+        "statements": 9,
+        "result_sha256": "299af44689eca3e1ed2984422d87ebf81800143e4764cadaf6f041ba33c000cd"
+      },
+      "retest_topics": {
+        "median_ms": 1173.07,
+        "samples_ms": [
+          1195.49,
+          1173.07,
+          1156.83,
+          1176.43,
+          1142.12
+        ],
+        "python_peak_bytes": 29347660,
+        "statements": 4,
+        "result_sha256": "6bfdc300fb8ce457ab38b3b3015f489221b5c52caa4a50e2fc220629cba91f9a"
+      }
+    }
+  ]
+}

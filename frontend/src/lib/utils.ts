@@ -113,7 +113,7 @@ export const STATUS_LABELS: Record<string, string> = {
   parsing: "解析中",
   extracting: "抽取知识点",
   ready: "已就绪",
-  failed: "解析失败",
+  failed: "失败",
   generating: "生成中",
   active: "进行中",
   completed: "已完成",
@@ -123,6 +123,16 @@ export const STATUS_LABELS: Record<string, string> = {
   graded: "已判分",
   grading_failed: "判分异常",
 };
+
+export function examStatusLabel(status: string): string {
+  if (status === "failed") return "生成失败";
+  return STATUS_LABELS[status] ?? status;
+}
+
+export function trainingStatusLabel(status: string): string {
+  if (status === "failed") return "生成失败";
+  return STATUS_LABELS[status] ?? status;
+}
 
 export const ERROR_TAG_ORDER = [
   "概念混淆",

@@ -1,0 +1,126 @@
+name: Deployment containers
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  deployment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: learnpilot-ci
+      DOMAIN: learnpilot-ci.invalid
+      ACME_EMAIL: ci@example.invalid
+      RELEASE_TAG: ci
+      RESTORED_DATA_DIR: ${{ github.workspace }}/backups/restored-data
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Create separate synthetic administrator and learner secrets
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import secrets
+          directory = Path("runtime")
+          directory.mkdir(mode=0o700)
+          directory.chmod(0o700)
+          secret = directory / "admin_password.txt"
+          secret.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+          # Compose file secrets are bind mounts. UID 10001 must be able to
+          # read this synthetic value while host users cannot traverse runtime/.
+          secret.chmod(0o644)
+          learner = directory / "learner_password.txt"
+          learner.write_text(secrets.token_urlsafe(32), encoding="utf-8")
+          learner.chmod(0o600)
+          PY
+      - name: Build and start the production images with isolated test settings
+        run: docker compose -f compose.yaml -f deploy/compose.ci.yaml up --build -d --wait --wait-timeout 180 backend frontend
+      - name: Validate Nginx configuration as the runtime user
+        run: docker compose -f compose.yaml -f deploy/compose.ci.yaml exec -T frontend nginx -t
+      - name: Exercise authentication, tenant isolation and production routing
+        run: python scripts/deploy_smoke.py --base-url http://127.0.0.1:8080 --username admin --password-file runtime/admin_password.txt
+      - name: Save a grade, draft and source document through the proxy
+        run: python scripts/recovery_drill.py prepare --base-url http://127.0.0.1:8080 --admin-password-file runtime/admin_password.txt --learner-password-file runtime/learner_password.txt --state runtime/drill.json
+      - name: Stop writers and back up every account
+        shell: bash
+        run: |
+          # Match the image user. The backend runs with all Linux capabilities dropped.
+          sudo install -d -m 0700 -o 10001 -g 10001 backups
+          docker compose -f compose.yaml -f deploy/compose.ci.yaml stop frontend backend
+          docker compose -f compose.yaml -f deploy/compose.ci.yaml run --rm --no-deps -e TMPDIR=/backups -v "$PWD/backups:/backups" --entrypoint python backend /app/scripts/server_backup.py backup --data-dir /app/data --output /backups/server.zip
+      - name: Restore into a new directory and verify registry and uploads
+        shell: bash
+        run: |
+          docker compose -f compose.yaml -f deploy/compose.ci.yaml run --rm --no-deps -v "$PWD/backups:/backups" --entrypoint python backend /app/scripts/server_backup.py restore /backups/server.zip --destination /backups/restored-data --material-root /app/data
+          docker compose -f compose.yaml -f deploy/compose.ci.yaml run --rm --no-deps -T -v "$PWD/backups:/backups" --entrypoint python backend - <<'PY'
+          import os
+          from pathlib import Path
+          import sqlite3
+          import stat
+          root = Path("/backups/restored-data")
+          assert (os.geteuid(), os.getegid()) == (10001, 10001), "Unexpected maintenance user"
+          for path, mode in [(root.parent, 0o700), (root.parent / "server.zip", 0o600), (root, 0o700)]:
+              info = path.stat()
+              assert (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == (10001, 10001, mode), path
+          with sqlite3.connect(root / "accounts.db") as registry:
+              namespaces = [row[0] for row in registry.execute("SELECT namespace FROM users")]
+              assert len(namespaces) >= 4, "Restored registry lost accounts"
+              assert registry.execute("SELECT count(*) FROM sessions").fetchone()[0] == 0, "Restore retained browser sessions"
+          materials = 0
+          for namespace in namespaces:
+              directory = root if namespace == "local" else root / "users" / namespace
+              with sqlite3.connect(directory / "learnpilot.db") as database:
+                  for (stored_path,) in database.execute("SELECT stored_path FROM materials"):
+                      relative = Path(stored_path).relative_to("/app/data")
+                      assert (root / relative).is_file(), "Restored upload is missing"
+                      materials += 1
+          assert materials >= 2, "Restore lost an ingested material"
+          print("PASS restored accounts, session revocation and upload paths")
+          PY
+      - name: Start restored data as the unprivileged runtime user
+        shell: bash
+        run: |
+          compose=(docker compose -f compose.yaml -f deploy/compose.ci.yaml -f deploy/compose.restore.yaml)
+          "${compose[@]}" up -d --wait --wait-timeout 180 backend frontend
+          test "$("${compose[@]}" exec -T backend id -u)" = 10001
+          backend=$("${compose[@]}" ps -q backend)
+          mount=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Type}}:{{.Source}}:{{.RW}}{{end}}{{end}}' "$backend")
+          test "$mount" = "bind:$RESTORED_DATA_DIR:true"
+      - name: Verify the original learner can resume, submit and reparse after restore
+        run: python scripts/recovery_drill.py verify --base-url http://127.0.0.1:8080 --learner-password-file runtime/learner_password.txt --state runtime/drill.json
+      - name: Verify the restored installation through the production proxy
+        run: python scripts/deploy_smoke.py --base-url http://127.0.0.1:8080 --username admin --password-file runtime/admin_password.txt
+      - name: Verify Caddy HTTPS, outage monitoring and recovery in isolated volumes
+        run: |
+          docker pull caddy:2.10-alpine
+          python -u scripts/docker_recovery.py --tag ci --https --output logs/docker-recovery-https.json
+      - name: Upload the HTTPS recovery report
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-recovery-https
+          path: logs/docker-recovery-https.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Show container diagnostics on failure
+        if: failure()
+        run: |
+          docker compose -f compose.yaml -f deploy/compose.ci.yaml ps -a
+          docker compose -f compose.yaml -f deploy/compose.ci.yaml logs --no-color --tail 150
+      - name: Remove isolated containers, data volumes and synthetic credentials
+        if: always()
+        shell: bash
+        run: |
+          docker compose -f compose.yaml -f deploy/compose.ci.yaml down --volumes --remove-orphans
+          sudo rm -rf -- backups
+          rm -f runtime/admin_password.txt runtime/learner_password.txt runtime/drill.json
+          rmdir runtime

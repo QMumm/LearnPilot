@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+import threading
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
@@ -11,8 +12,11 @@ from ..constants import MATERIAL_READY
 from ..db import db_session
 from ..models import ChunkKP, KnowledgePoint, Material, MaterialChunk
 from ..services.textutil import bigram_tokens, bm25_scores, truncate
+from ..tenancy import current_namespace
 
-_CACHE: dict[str, tuple[tuple[int, str], list[dict]]] = {}
+_CACHE: dict[tuple[str, str], tuple[tuple[int, str], list[dict]]] = {}
+_CACHE_LOCK = threading.Lock()
+_MAX_CACHED_SUBJECTS = 32
 
 
 @dataclass(slots=True)
@@ -28,24 +32,25 @@ class RetrievedChunk:
     kp_names: list[str] = field(default_factory=list)
 
 
-def _version(subject_id: str) -> tuple[int, str]:
-    with db_session() as session:
-        row = session.execute(
-            select(func.count(MaterialChunk.id), func.max(Material.updated_at))
-            .select_from(MaterialChunk)
-            .join(Material, Material.id == MaterialChunk.material_id)
-            .where(Material.subject_id == subject_id, Material.status == MATERIAL_READY)
-        ).one()
+def _version_in_session(session, subject_id: str) -> tuple[int, str]:  # noqa: ANN001
+    row = session.execute(
+        select(func.count(MaterialChunk.id), func.max(Material.updated_at))
+        .select_from(MaterialChunk)
+        .join(Material, Material.id == MaterialChunk.material_id)
+        .where(Material.subject_id == subject_id, Material.status == MATERIAL_READY)
+    ).one()
     return (int(row[0] or 0), str(row[1] or ""))
 
 
 def _load_docs(subject_id: str) -> list[dict]:
-    version = _version(subject_id)
-    cached = _CACHE.get(subject_id)
-    if cached and cached[0] == version:
-        return cached[1]
-
+    cache_key = (current_namespace(), subject_id)
     with db_session() as session:
+        version = _version_in_session(session, subject_id)
+        with _CACHE_LOCK:
+            cached = _CACHE.get(cache_key)
+            if cached and cached[0] == version:
+                return cached[1]
+
         rows = session.execute(
             select(MaterialChunk, Material.title, Material.id)
             .join(Material, Material.id == MaterialChunk.material_id)
@@ -79,15 +84,21 @@ def _load_docs(subject_id: str) -> list[dict]:
                 "kp_names": [pair[1] for pair in kp_pairs],
             }
         )
-    _CACHE[subject_id] = (version, docs)
+    with _CACHE_LOCK:
+        if len(_CACHE) >= _MAX_CACHED_SUBJECTS and cache_key not in _CACHE:
+            _CACHE.pop(next(iter(_CACHE)))
+        _CACHE[cache_key] = (version, docs)
     return docs
 
 
 def invalidate_cache(subject_id: str | None = None) -> None:
-    if subject_id is None:
-        _CACHE.clear()
-    else:
-        _CACHE.pop(subject_id, None)
+    with _CACHE_LOCK:
+        if subject_id is None:
+            for key in list(_CACHE):
+                if key[0] == current_namespace():
+                    _CACHE.pop(key, None)
+        else:
+            _CACHE.pop((current_namespace(), subject_id), None)
 
 
 def search_chunks(
@@ -96,18 +107,27 @@ def search_chunks(
     *,
     top_k: int = 12,
     kp_ids: list[str] | None = None,
+    strict_kp: bool = False,
+    material_ids: list[str] | None = None,
     prefer_neighbours: int = 1,
 ) -> list[RetrievedChunk]:
     docs = _load_docs(subject_id)
+    if material_ids is not None:
+        allowed = set(material_ids)
+        docs = [doc for doc in docs if doc["material_id"] in allowed]
     if not docs:
         return []
 
     pool = docs
-    if kp_ids:
-        kp_set = set(kp_ids)
+    if kp_ids or strict_kp:
+        kp_set = set(kp_ids or [])
         filtered = [doc for doc in docs if kp_set.intersection(doc["kp_ids"])]
-        if len(filtered) >= min(top_k, 3):
+        # Targeted training must keep this scope even when only one source
+        # chunk is linked. Neighbour expansion below uses the same pool.
+        if strict_kp or len(filtered) >= min(top_k, 3):
             pool = filtered
+    if not pool:
+        return []
 
     query_tokens = bigram_tokens(query) if query.strip() else []
     if query_tokens:
@@ -152,18 +172,27 @@ def _to_chunk(doc: dict, score: float) -> RetrievedChunk:
     )
 
 
-def build_context(chunks: list[RetrievedChunk], *, budget: int = 9000) -> str:
-    parts: list[str] = []
+def context_chunks(chunks: list[RetrievedChunk], *, budget: int = 9000) -> list[RetrievedChunk]:
+    """Use the same bounded source text for both providers and citations."""
+    selected: list[RetrievedChunk] = []
     total = 0
     for index, chunk in enumerate(chunks):
         title = chunk.heading or chunk.material_title
         body = truncate(chunk.text, 1200, ellipsis="…")
         piece = f"[{index}]（{title}）\n{body}"
-        if total + len(piece) > budget:
+        separator_size = 2 if selected else 0
+        if total + separator_size + len(piece) > budget:
             break
-        parts.append(piece)
-        total += len(piece)
-    return "\n\n".join(parts)
+        selected.append(replace(chunk, text=body))
+        total += separator_size + len(piece)
+    return selected
+
+
+def build_context(chunks: list[RetrievedChunk], *, budget: int = 9000) -> str:
+    return "\n\n".join(
+        f"[{index}]（{chunk.heading or chunk.material_title}）\n{chunk.text}"
+        for index, chunk in enumerate(context_chunks(chunks, budget=budget))
+    )
 
 
 def mock_chunk_payload(chunks: list[RetrievedChunk]) -> list[dict]:
@@ -181,6 +210,7 @@ def mock_chunk_payload(chunks: list[RetrievedChunk]) -> list[dict]:
 __all__ = [
     "RetrievedChunk",
     "build_context",
+    "context_chunks",
     "invalidate_cache",
     "mock_chunk_payload",
     "search_chunks",

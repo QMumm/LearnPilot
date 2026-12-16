@@ -1,0 +1,126 @@
+name: learnpilot
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to your public hostname}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for TLS certificate renewal}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
+
+  frontend:
+    build:
+      context: ./frontend
+    image: learnpilot-frontend:${RELEASE_TAG:-local}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=160m,mode=1777
+    expose: ["8080"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    logging: *logging
+    mem_limit: 256m
+    pids_limit: 128
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: learnpilot-backend:${RELEASE_TAG:-local}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    volumes:
+      - learnpilot_data:/app/data
+    secrets: [admin_password]
+    environment:
+      APP_ENV: production
+      AUTH_ENABLED: "true"
+      AUTH_COOKIE_SECURE: "true"
+      PUBLIC_ORIGIN: https://${DOMAIN:?Set DOMAIN}
+      AUTH_ADMIN_USERNAME: ${AUTH_ADMIN_USERNAME:-admin}
+      AUTH_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      AUTH_SESSION_HOURS: ${AUTH_SESSION_HOURS:-8}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_ALLOWED_HOSTS: ${LLM_ALLOWED_HOSTS:-api.deepseek.com}
+      LLM_MAX_INFLIGHT: ${LLM_MAX_INFLIGHT:-4}
+      LLM_DAILY_CALLS: ${LLM_DAILY_CALLS:-300}
+      LLM_DAILY_OUTPUT_TOKENS: ${LLM_DAILY_OUTPUT_TOKENS:-0}
+      LLM_RETRY_BUDGET_SEC: ${LLM_RETRY_BUDGET_SEC:-180}
+      WORKER_THREADS: ${WORKER_THREADS:-2}
+      TENANT_POOL_LIMIT: ${TENANT_POOL_LIMIT:-32}
+      CREATION_YIELD_MS: ${CREATION_YIELD_MS:-800}
+      QUEUE_WARN_SECONDS: ${QUEUE_WARN_SECONDS:-60}
+      DISK_WARN_FREE_MB: ${DISK_WARN_FREE_MB:-2048}
+      MAX_ACCOUNTS: ${MAX_ACCOUNTS:-100}
+      UPLOAD_MAX_MB: ${UPLOAD_MAX_MB:-25}
+      UPLOAD_TOTAL_MB: ${UPLOAD_TOTAL_MB:-256}
+      MAX_ACTIVE_JOBS_PER_ACCOUNT: ${MAX_ACTIVE_JOBS_PER_ACCOUNT:-4}
+      GRADING_RESERVE_PER_ACCOUNT: ${GRADING_RESERVE_PER_ACCOUNT:-1}
+      MAX_INFLIGHT_GENERAL: ${MAX_INFLIGHT_GENERAL:-24}
+      MAX_INFLIGHT_EXAM_WRITE: ${MAX_INFLIGHT_EXAM_WRITE:-12}
+      EXAM_WRITE_BACKLOG: ${EXAM_WRITE_BACKLOG:-24}
+      EXAM_WRITE_WAIT_MS: ${EXAM_WRITE_WAIT_MS:-2000}
+      MAX_INFLIGHT_UPLOAD: ${MAX_INFLIGHT_UPLOAD:-2}
+      MAX_INFLIGHT_EXPENSIVE: ${MAX_INFLIGHT_EXPENSIVE:-4}
+      MAX_INFLIGHT_LOGIN: ${MAX_INFLIGHT_LOGIN:-2}
+      HISTORY_READ_SLOTS: ${HISTORY_READ_SLOTS:-1}
+      HISTORY_READ_WAIT_MS: ${HISTORY_READ_WAIT_MS:-5000}
+      HISTORY_YIELD_MS: ${HISTORY_YIELD_MS:-500}
+      HISTORY_CACHE_MB: ${HISTORY_CACHE_MB:-8}
+      MAX_INFLIGHT_STREAM: ${MAX_INFLIGHT_STREAM:-48}
+      MAX_UPLOAD_FILES: ${MAX_UPLOAD_FILES:-10}
+      REQUEST_JSON_MAX_MB: ${REQUEST_JSON_MAX_MB:-2}
+      REQUEST_UPLOAD_MAX_MB: ${REQUEST_UPLOAD_MAX_MB:-128}
+      DOCUMENT_MAX_EXPANDED_MB: ${DOCUMENT_MAX_EXPANDED_MB:-100}
+      DOCUMENT_MAX_CHARS: ${DOCUMENT_MAX_CHARS:-2000000}
+      DOCUMENT_MAX_PAGES: ${DOCUMENT_MAX_PAGES:-300}
+      OCR_ENABLED: ${OCR_ENABLED:-false}
+      OCR_ACCOUNTS: "${OCR_ACCOUNTS:-}"
+      OCR_MAX_PAGES: ${OCR_MAX_PAGES:-8}
+      OCR_QUEUE_LIMIT: ${OCR_QUEUE_LIMIT:-4}
+      OCR_PAGE_TIMEOUT_SEC: ${OCR_PAGE_TIMEOUT_SEC:-20}
+      OCR_STORAGE_MB: ${OCR_STORAGE_MB:-32}
+      SPREADSHEET_MAX_CELLS: ${SPREADSHEET_MAX_CELLS:-500000}
+    expose: ["8000"]
+    stop_grace_period: 45s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    logging: *logging
+    mem_limit: 2g
+    pids_limit: 256
+
+secrets:
+  admin_password:
+    file: ./runtime/admin_password.txt
+
+volumes:
+  learnpilot_data:
+  caddy_data:
+  caddy_config:

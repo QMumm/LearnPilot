@@ -31,9 +31,24 @@ export function correctKeys(question: QuestionDetail): string[] {
   return [];
 }
 
+// Keep saved responses consistent with the server's accepted judgment values.
+export function trueFalseKey(value: unknown): "T" | "F" | undefined {
+  if (value === true || value === 1) return "T";
+  if (value === false || value === 0) return "F";
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLowerCase();
+  if (["true", "t", "1", "正确", "对", "是"].includes(normalized)) return "T";
+  if (["false", "f", "0", "错误", "错", "否"].includes(normalized)) return "F";
+  return undefined;
+}
+
 export function selectedKeys(question: Question, response: Record<string, unknown> | undefined): string[] {
   if (!response) return [];
-  if (question.type === "single" || question.type === "truefalse") {
+  if (question.type === "truefalse") {
+    const key = trueFalseKey(response.value);
+    return key ? [key] : [];
+  }
+  if (question.type === "single") {
     const value = response.value;
     if (typeof value === "string") return [value];
     if (typeof value === "boolean") return [value ? "T" : "F"];
@@ -95,8 +110,9 @@ export function studentAnswerText(
     }
     case "truefalse": {
       const value = response.value;
-      if (value === undefined || value === null || value === "") return "（未作答）";
-      return value ? "正确" : "错误";
+      if (value === undefined || value === null || (typeof value === "string" && !value.trim())) return "（未作答）";
+      const key = trueFalseKey(value);
+      return key === "T" ? "正确" : key === "F" ? "错误" : "（无效作答）";
     }
     case "fill": {
       const blanks = Array.isArray(response.blanks) ? response.blanks : [];

@@ -4,16 +4,21 @@ import {
   Brain,
   CircleAlert,
   Clock,
+  Download,
+  History,
   Play,
   RefreshCw,
   Sparkles,
   Target,
 } from "lucide-react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { api } from "../api/client";
 import { useExam, useRegenerateExam, useStartAttempt } from "../api/queries";
 import { ScoreRing } from "../components/charts";
 import { PageHeader, SectionTitle } from "../components/layout";
+import { MathText } from "../components/math-text";
 import {
   Badge,
   Button,
@@ -42,6 +47,8 @@ export function ExamOverviewPage() {
   const exam = useExam(id);
   const start = useStartAttempt();
   const regenerate = useRegenerateExam();
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
 
   if (exam.isLoading) {
     return (
@@ -66,6 +73,10 @@ export function ExamOverviewPage() {
 
   const data = exam.data;
   const latest = data.latest_attempt;
+  const attempts = data.attempts && data.attempts.length > 0 ? data.attempts : latest ? [latest] : [];
+  const hasAttempts = attempts.length > 0;
+  const job = data.job;
+  const hasRealProgress = typeof job?.progress === "number" && job.progress > 0;
   const typeCounts = data.questions.reduce<Record<string, number>>((acc, question) => {
     acc[question.type] = (acc[question.type] ?? 0) + 1;
     return acc;
@@ -80,23 +91,61 @@ export function ExamOverviewPage() {
     }
   };
 
+  const downloadPdf = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    setDownloadError("");
+    try {
+      const { blob, filename } = await api.examPdf(data.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      try { link.click(); } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      setDownloadError(`PDF 导出失败：${(error as Error).message}`);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   if (data.status === "generating") {
     return (
       <div className="space-y-6">
         <Breadcrumb id={data.id} title={data.title} />
         <Card className="p-8">
           <div className="mx-auto max-w-lg text-center">
-            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gold-soft text-gold">
+            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gold/25 bg-gold-soft/70 text-gold">
               <Sparkles size={20} className="animate-pulse" />
             </span>
-            <h2 className="font-serif-cn text-[20px] text-ink">AI 正在命题</h2>
+            <h2 className="font-serif-cn text-[21px] text-ink">AI 正在命题</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
-              正在检索资料原文、按题型生成题目，并校验选项与答案的一致性。页面会自动刷新。
+              正在检索资料原文、按题型命题并校验答案；使用在线模型时还会进行整卷复核。页面会自动刷新。
             </p>
-            <div className="mt-5">
-              <ProgressBar value={62} tone="gold" />
+            <div className="mt-5 text-left">
+              <div className="mb-1.5 flex items-center justify-between text-[12px]">
+                <span className="font-medium text-ink-soft">{job?.stage || "处理中"}</span>
+                {hasRealProgress ? (
+                  <span className="num text-muted">{job?.progress}%</span>
+                ) : null}
+              </div>
+              <ProgressBar
+                value={job?.progress ?? 0}
+                indeterminate={!hasRealProgress}
+                tone="gold"
+                label="试卷生成进度"
+              />
             </div>
-            <p className="mt-2 text-[12px] text-muted">题量 {data.question_count || "生成中"} · 请稍候</p>
+            <p role="status" className="mt-4 text-[12px] text-muted">
+              {job?.message || "处理中，耗时取决于题量与模型响应。"}
+            </p>
+            <p className="mt-1.5 text-[12px] text-muted">
+              题量 {data.question_count || (typeof data.config?.requested_total === "number" ? `${data.config.requested_total} 题` : "生成中")} · 请稍候
+            </p>
           </div>
         </Card>
       </div>
@@ -114,12 +163,12 @@ export function ExamOverviewPage() {
             title="这份试卷没有生成成功"
             description="可能原因：资料解析未完成、知识点不足，或模型调用失败。可以调整题型后重新生成。"
             action={
-              <div className="flex gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
                 <Button
                   variant="primary"
                   icon={<RefreshCw size={14} />}
                   loading={regenerate.isPending}
-                  onClick={() => void regenerate.mutateAsync(data.id)}
+                  onClick={() => void regenerate.mutateAsync(data.id).catch((error: Error) => toast.push(error.message, "error"))}
                 >
                   重新生成
                 </Button>
@@ -148,6 +197,8 @@ export function ExamOverviewPage() {
               variant="ghost"
               icon={<RefreshCw size={14} />}
               loading={regenerate.isPending}
+              disabled={hasAttempts}
+              title={hasAttempts ? "已有作答记录，请新建试卷以保留历史成绩" : "按相同配置重新命题"}
               onClick={async () => {
                 try {
                   await regenerate.mutateAsync(data.id);
@@ -159,13 +210,20 @@ export function ExamOverviewPage() {
             >
               重新生成
             </Button>
-            {latest && latest.status === "graded" ? (
+            <Button
+              icon={<Download size={14} />}
+              loading={downloading}
+              onClick={() => void downloadPdf()}
+            >
+              {downloading ? "正在生成 PDF…" : "下载 PDF"}
+            </Button>
+            {latest && latest.status !== "in_progress" ? (
               <Button
                 variant="secondary"
                 icon={<Target size={14} />}
                 onClick={() => navigate(`/attempts/${latest.id}/report`)}
               >
-                查看上次报告
+                {latest.status === "graded" ? "查看上次报告" : "查看判分进度"}
               </Button>
             ) : null}
             <Button
@@ -180,25 +238,31 @@ export function ExamOverviewPage() {
         }
       />
 
+      {downloadError ? (
+        <div>
+          <ErrorNote message={downloadError} onRetry={() => void downloadPdf()} />
+        </div>
+      ) : null}
+
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Card className="p-5">
+        <Card className="min-w-0 p-5">
           <SectionTitle title="试卷结构" description="题目由资料原文支撑，答案与解析在交卷后可见。" />
           <div className="grid gap-2.5 sm:grid-cols-2">
             {Object.entries(typeCounts).map(([type, count]) => (
               <div
                 key={type}
-                className="flex items-center justify-between rounded-md border border-line bg-paper-soft px-3.5 py-2.5"
+                className="flex items-center justify-between rounded-lg border border-line bg-paper/60 px-3.5 py-2.5"
               >
                 <span className="text-[13px] text-ink-soft">
                   {QUESTION_TYPE_LABELS[type as keyof typeof QUESTION_TYPE_LABELS] ?? type}
                 </span>
-                <span className="num text-[13px] text-ink">{count} 题</span>
+                <span className="num text-[13px] font-medium text-ink">{count} 题</span>
               </div>
             ))}
           </div>
 
           <div className="mt-5">
-            <p className="mb-2 flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-muted">
+            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">
               <Brain size={12} /> 覆盖知识点
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -214,19 +278,23 @@ export function ExamOverviewPage() {
             </div>
           </div>
 
-          <div className="mt-5 space-y-1.5">
+          <div className="mt-5 divide-y divide-line/60 border-t border-line/70 pt-2">
             {data.questions.slice(0, 8).map((question) => (
-              <div key={question.id} className="flex items-center gap-3 rounded px-1 py-1.5">
-                <span className="num w-6 text-[12px] text-muted">{question.ordinal}</span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-soft">
-                  {question.stem.replace(/\n/g, " ")}
+              <div key={question.id} className="flex items-center gap-3 py-2">
+                <span className="num w-6 shrink-0 text-[12px] font-medium text-muted">
+                  {String(question.ordinal).padStart(2, "0")}
+                </span>
+                <span className="min-w-0 flex-1 line-clamp-1 text-[12.5px] text-ink-soft">
+                  <MathText text={question.stem.replace(/\n/g, " ")} />
                 </span>
                 <Badge tone="neutral">{QUESTION_TYPE_LABELS[question.type]}</Badge>
-                <span className="text-[11.5px] text-muted">{DIFFICULTY_LABELS[question.difficulty] ?? ""}</span>
+                <span className="hidden text-[11.5px] text-muted sm:inline">
+                  {DIFFICULTY_LABELS[question.difficulty] ?? ""}
+                </span>
               </div>
             ))}
             {data.questions.length > 8 ? (
-              <p className="px-1 pt-1 text-[11.5px] text-muted">
+              <p className="pt-2.5 text-[11.5px] text-muted">
                 还有 {data.questions.length - 8} 道题，开始作答后查看。
               </p>
             ) : null}
@@ -242,7 +310,15 @@ export function ExamOverviewPage() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <Badge
-                    tone={latest.status === "graded" ? "jade" : latest.status === "grading" ? "gold" : "neutral"}
+                    tone={
+                      latest.status === "graded"
+                        ? "jade"
+                        : latest.status === "grading_failed"
+                          ? "danger"
+                          : latest.status === "grading" || latest.status === "submitted"
+                            ? "gold"
+                            : "neutral"
+                    }
                   >
                     {STATUS_LABELS[latest.status] ?? latest.status}
                   </Badge>
@@ -255,18 +331,18 @@ export function ExamOverviewPage() {
                     <ScoreRing score={latest.score} max={latest.max_score} size={104} label="分" />
                     <div className="space-y-1 text-[12px] text-muted">
                       <p>
-                        正确率 <span className="num text-ink">{formatPercent(latest.accuracy)}</span>
+                        正确率 <span className="num font-medium text-ink">{formatPercent(latest.accuracy)}</span>
                       </p>
                       <p>交卷 {formatDate(latest.submitted_at)}</p>
                       <Link
                         to={`/attempts/${latest.id}/report`}
-                        className="inline-flex items-center gap-1 text-accent hover:underline"
+                        className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
                       >
                         查看逐题解析 <ArrowRight size={12} />
                       </Link>
                     </div>
                   </div>
-                ) : (
+                ) : latest.status === "in_progress" ? (
                   <Button
                     size="sm"
                     variant="secondary"
@@ -274,15 +350,52 @@ export function ExamOverviewPage() {
                   >
                     继续作答
                   </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => navigate(`/attempts/${latest.id}/report`)}
+                  >
+                    {latest.status === "grading_failed" ? "查看并重试判分" : "查看判分进度"}
+                  </Button>
                 )}
+
+                {attempts.length > 1 ? (
+                  <div className="mt-3 border-t border-line/80 pt-3">
+                    <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">
+                      <History size={12} /> 历史作答（共 {attempts.length} 次）
+                    </p>
+                    <ul className="space-y-1.5">
+                      {attempts.slice(1, 6).map((item) => (
+                        <li
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 rounded-md bg-paper/70 px-2.5 py-1.5 text-[12px]"
+                        >
+                          <span className="num text-muted">{formatDate(item.submitted_at ?? item.started_at)}</span>
+                          <span className="num font-medium text-ink">
+                            {item.status === "graded"
+                              ? `${formatNumber(item.score)}/${formatNumber(item.max_score)} · ${formatPercent(item.accuracy)}`
+                              : STATUS_LABELS[item.status] ?? item.status}
+                          </span>
+                          <Link
+                            to={item.status === "in_progress" ? `/attempts/${item.id}/play` : `/attempts/${item.id}/report`}
+                            className="text-accent hover:underline"
+                          >
+                            {item.status === "in_progress" ? "继续" : "报告"}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
             )}
           </Card>
 
-          <Card className="bg-paper-deep/40 p-4">
+          <Card className="bg-paper-deep/45 p-4">
             <p className="text-[12px] leading-relaxed text-ink-soft">
               <span className="font-medium text-ink">判分说明：</span>
-              客观题即时自动判分；简答与计算题由 AI 按评分要点给分，若调用失败可手动补分。
+              客观题自动判分，简答与计算题由 AI 按评分要点给分。若调用失败或需要调整，可在报告页手动更正。
             </p>
           </Card>
         </div>

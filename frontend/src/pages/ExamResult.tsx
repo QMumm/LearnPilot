@@ -5,17 +5,20 @@ import {
   Check,
   CircleAlert,
   Dumbbell,
+  Pencil,
   RefreshCw,
   Sparkles,
   Target,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { useCreateTraining, useManualGrade, useReport } from "../api/queries";
+import { api } from "../api/client";
+import { useCreateTraining, useManualGrade, useReport, useRetryTask } from "../api/queries";
 import type { AttemptReport } from "../api/types";
 import { BarList, MasteryBar, ScoreRing } from "../components/charts";
 import { PageHeader, SectionTitle } from "../components/layout";
+import { ReportReview } from "../components/report-review";
 import {
   AnswerFeedback,
   DifficultyDots,
@@ -39,20 +42,57 @@ import {
   ERROR_TAG_ORDER,
   QUESTION_TYPE_LABELS,
   TAG_TONES,
+  cn,
   formatDuration,
   formatNumber,
   formatPercent,
   masteryTone,
 } from "../lib/utils";
 
+type ResultFilter = "all" | "wrong" | "review" | "flagged";
+
 export function ExamResultPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
+  return <ExamResult key={attemptId ?? "missing"} attemptId={attemptId} />;
+}
+
+function ExamResult({ attemptId }: { attemptId?: string }) {
   const navigate = useNavigate();
   const toast = useToast();
   const report = useReport(attemptId);
   const manualGrade = useManualGrade();
   const createTraining = useCreateTraining();
+  const retryTask = useRetryTask("grade_attempt", attemptId);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<ResultFilter>("all");
+
+  const data = report.data;
+  const marked = useRef(false);
+  useEffect(() => {
+    if (!attemptId || marked.current || !data?.questions.length || report.isError || filter !== "all"
+        || ["submitted", "grading"].includes(data.attempt.status)) return;
+    marked.current = true;
+    void api.solutionsShown(attemptId).catch(() => { marked.current = false; });
+  }, [attemptId, data, report.isError, filter]);
+
+  const wrongCount = useMemo(
+    () => (data?.questions ?? []).filter((item) => item.answer.is_correct === false && !item.answer.needs_review).length,
+    [data?.questions],
+  );
+  const reviewCount = useMemo(
+    () => (data?.questions ?? []).filter((item) => item.answer.needs_review).length,
+    [data?.questions],
+  );
+  const issueCount = data?.questions.filter((item) => item.issue).length ?? 0;
+  const activeFilter: ResultFilter = (filter === "review" && !reviewCount) || (filter === "flagged" && !issueCount) ? "all" : filter;
+  const visibleQuestions = useMemo(() => {
+    const items = data?.questions ?? [];
+    if (activeFilter === "wrong") return items.filter((item) => item.answer.is_correct === false && !item.answer.needs_review);
+    if (activeFilter === "review") return items.filter((item) => item.answer.needs_review);
+    if (activeFilter === "flagged") return items.filter((item) => item.issue);
+    return items;
+  }, [data?.questions, activeFilter]);
 
   if (report.isLoading) {
     return (
@@ -64,7 +104,7 @@ export function ExamResultPage() {
     );
   }
 
-  if (report.isError || !report.data) {
+  if (report.isError || !data) {
     return (
       <Card className="p-8">
         <EmptyState
@@ -76,7 +116,6 @@ export function ExamResultPage() {
     );
   }
 
-  const data = report.data;
   const { attempt, exam } = data;
   const grading = attempt.status === "submitted" || attempt.status === "grading";
   const failed = attempt.status === "grading_failed" || attempt.grading_status === "failed";
@@ -128,6 +167,7 @@ export function ExamResultPage() {
               variant="primary"
               icon={<Dumbbell size={14} />}
               loading={createTraining.isPending}
+              disabled={grading || failed}
               onClick={() => void startTraining()}
             >
               针对薄弱点训练
@@ -139,31 +179,35 @@ export function ExamResultPage() {
       {grading ? (
         <Card className="p-6">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gold-soft text-gold">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-gold/25 bg-gold-soft/70 text-gold">
               <Sparkles size={16} className="animate-pulse" />
             </span>
             <div className="flex-1">
-              <p className="text-[13.5px] text-ink">AI 正在判分主观题并分析错因</p>
-              <p className="text-[12px] text-muted">客观题已即时判定，页面会自动刷新。</p>
+              <p className="text-[13.5px] font-medium text-ink">试卷已提交，正在判分并分析错因</p>
+              <p className="text-[12px] text-muted">页面会自动刷新，判分完成后再查看最终成绩。</p>
             </div>
           </div>
-          <ProgressBar value={72} tone="gold" className="mt-4" />
+          <ProgressBar value={0} indeterminate tone="gold" className="mt-4" label="正在判分" />
         </Card>
       ) : null}
 
       {failed ? (
-        <Card className="border-danger/30 bg-danger-soft/40 p-4">
+        <Card className="border-danger/30 bg-danger-soft/45 p-4">
           <p className="flex items-center gap-2 text-[13px] text-danger">
             <CircleAlert size={15} /> 判分未完全成功：{attempt.grading_error || "部分主观题需要手动评分"}
           </p>
+          <Button className="mt-3" loading={retryTask.isPending} onClick={() => {
+            void retryTask.mutateAsync().catch((error: Error) => toast.push(error.message, "error"));
+          }}>重试判分</Button>
         </Card>
       ) : null}
 
+      {!grading && <>
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <Card className="p-5">
           <div className="flex flex-col items-center">
             <ScoreRing score={attempt.score} max={attempt.max_score} size={158} label="分" />
-            <div className="mt-4 flex items-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <Badge tone={masteryTone(attempt.accuracy * 100)}>
                 正确率 {formatPercent(attempt.accuracy)}
               </Badge>
@@ -175,14 +219,14 @@ export function ExamResultPage() {
           </div>
 
           <div className="mt-5 space-y-2 border-t border-line pt-4">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-muted">改进建议</p>
+            <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted">改进建议</p>
             {data.advice.length === 0 ? (
               <p className="text-[12.5px] text-muted">暂无。</p>
             ) : (
               <ol className="space-y-2">
                 {data.advice.map((item, index) => (
                   <li key={index} className="flex gap-2 text-[12.5px] leading-relaxed text-ink-soft">
-                    <span className="num mt-0.5 text-[11px] text-accent">{index + 1}</span>
+                    <span className="num mt-0.5 text-[11px] font-medium text-accent">{index + 1}</span>
                     {item}
                   </li>
                 ))}
@@ -192,7 +236,7 @@ export function ExamResultPage() {
 
           {tags.length > 0 ? (
             <div className="mt-5 border-t border-line pt-4">
-              <p className="mb-2 text-[11px] uppercase tracking-[0.14em] text-muted">错误类型</p>
+              <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">错误类型</p>
               <div className="flex flex-wrap gap-1.5">
                 {tags.map((tag) => (
                   <Badge key={tag.label} tone={TAG_TONES[tag.label] ?? "neutral"}>
@@ -217,13 +261,13 @@ export function ExamResultPage() {
                 {data.kp_breakdown.map((item) => (
                   <li key={item.kp_id}>
                     <div className="mb-1 flex items-baseline justify-between gap-3">
-                      <span className="truncate text-[13px] text-ink">{item.kp_name}</span>
+                      <span className="truncate text-[13px] font-medium text-ink">{item.kp_name}</span>
                       <span className="num shrink-0 text-[11.5px] text-muted">
                         {item.correct}/{item.total} 题 · {formatPercent(item.score_rate)}
                         {item.mastery_score !== null ? ` · 掌握度 ${Math.round(item.mastery_score)}` : ""}
                       </span>
                     </div>
-                    <MasteryBar score={item.score_rate * 100} showValue={false} height={5} />
+                    <MasteryBar score={item.score_rate * 100} measured={item.total > 0} showValue={false} height={6} />
                   </li>
                 ))}
               </ul>
@@ -240,32 +284,74 @@ export function ExamResultPage() {
       </div>
 
       <div className="space-y-3">
-        <SectionTitle
-          title="逐题解析"
-          description="对照参考答案与评分要点，找出失分原因。"
-          action={
-            data.weakest_kp_ids.length > 0 ? (
-              <span className="flex items-center gap-1 text-[11.5px] text-muted">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-serif-cn text-[16.5px] text-ink">逐题解析</h2>
+            <p className="mt-0.5 text-[12.5px] text-muted">
+              对照原文核实答案，标记存疑题目。主观题可以人工更正得分。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {data.weakest_kp_ids.length > 0 ? (
+              <span className="mr-1 flex items-center gap-1 text-[11.5px] text-muted">
                 <Target size={12} /> 薄弱知识点 {data.weakest_kp_ids.length} 个
               </span>
-            ) : null
-          }
-        />
-        {data.questions.map((item) => (
-          <QuestionResultCard
-            key={item.question.id}
-            item={item}
-            attemptId={attempt.id}
-            onManualGrade={manualGrade.mutateAsync}
-            drafting={drafts[item.question.id] ?? ""}
-            onDraft={(value) => setDrafts((current) => ({ ...current, [item.question.id]: value }))}
-          />
-        ))}
+            ) : null}
+            {data.questions.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="筛选解析题目">
+                {[
+                  { key: "all" as const, label: `全部 (${data.questions.length})` },
+                  { key: "wrong" as const, label: `只看错题 (${wrongCount})` },
+                  ...(reviewCount > 0 ? [{ key: "review" as const, label: `待评分 (${reviewCount})` }] : []),
+                  ...(issueCount > 0 ? [{ key: "flagged" as const, label: `已标记 (${issueCount})` }] : []),
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setFilter(tab.key)}
+                    aria-pressed={activeFilter === tab.key}
+                    className={cn(
+                      "rounded-pill border px-3 py-1 text-[12px] font-medium transition-colors",
+                      activeFilter === tab.key
+                        ? "border-ink bg-ink text-paper-soft"
+                        : "border-line bg-paper-soft text-ink-soft hover:border-line-strong hover:text-ink",
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {visibleQuestions.length === 0 ? (
+          <Card className="p-8 text-center text-[13px] text-muted">
+            当前筛选下没有题目，切换为「全部」可查看完整解析。
+          </Card>
+        ) : (
+          visibleQuestions.map((item) => {
+            const draftKey = `${item.question.id}:${item.revision ?? 0}`;
+            return (
+              <QuestionResultCard
+                key={item.question.id}
+                item={item}
+                attemptId={attempt.id}
+                grading={grading}
+                onManualGrade={manualGrade.mutateAsync}
+                drafting={drafts[draftKey] ?? ""}
+                note={notes[draftKey] ?? ""}
+                onDraft={(value) => setDrafts((current) => ({ ...current, [draftKey]: value }))}
+                onNote={(value) => setNotes((current) => ({ ...current, [draftKey]: value }))}
+              />
+            );
+          })
+        )}
       </div>
 
-      <Card className="flex flex-wrap items-center justify-between gap-4 bg-paper-deep/40 p-5">
+      <Card className="flex flex-wrap items-center justify-between gap-4 bg-paper-deep/45 p-5">
         <div>
-          <p className="font-serif-cn text-[15px] text-ink">下一步：把失分点练成得分点</p>
+          <p className="font-serif-cn text-[15.5px] text-ink">下一步：把失分点练成得分点</p>
           <p className="mt-1 text-[12.5px] text-muted">
             系统会针对本次最薄弱的知识点生成一轮「讲解 + 变式题」专项训练。
           </p>
@@ -274,11 +360,13 @@ export function ExamResultPage() {
           variant="primary"
           icon={<Dumbbell size={15} />}
           loading={createTraining.isPending}
+          disabled={failed}
           onClick={() => void startTraining()}
         >
           开始专项训练
         </Button>
       </Card>
+      </>}
     </div>
   );
 }
@@ -286,47 +374,77 @@ export function ExamResultPage() {
 function QuestionResultCard({
   item,
   attemptId,
+  grading,
   onManualGrade,
   drafting,
+  note,
   onDraft,
+  onNote,
 }: {
   item: AttemptReport["questions"][number];
   attemptId: string;
+  grading: boolean;
   onManualGrade: (vars: {
     attemptId: string;
     questionId: string;
     score: number;
     feedback: string;
+    expectedRevision: number;
   }) => Promise<unknown>;
   drafting: string;
+  note: string;
   onDraft: (value: string) => void;
+  onNote: (value: string) => void;
 }) {
   const { question, answer } = item;
   const [pending, setPending] = useState(false);
+  const [editingScore, setEditingScore] = useState(false);
   const toast = useToast();
   const correct = correctKeys(question);
   const response = answer.response ?? {};
+  const isSubjective = question.type === "short" || question.type === "calc";
+  const showManualForm = !grading && (answer.needs_review || editingScore);
 
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="num font-serif-cn text-[16px] text-ink">
+        <span className="num font-serif-cn text-[16.5px] font-semibold text-ink">
           {String(question.ordinal).padStart(2, "0")}
         </span>
         <Badge tone="neutral">{QUESTION_TYPE_LABELS[question.type]}</Badge>
         <DifficultyDots value={question.difficulty} />
         <span className="num text-[12px] text-muted">{formatNumber(question.points)} 分</span>
-        <span className="ml-auto">
-          {answer.is_correct ? (
+        <div className="ml-auto flex items-center gap-2">
+          {!grading && isSubjective && !answer.needs_review ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (!editingScore && drafting === "" && answer.score !== null) {
+                  onDraft(String(answer.score));
+                }
+                setEditingScore((value) => !value);
+              }}
+              className="inline-flex min-h-11 items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[11.5px] text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+              disabled={pending}
+            >
+              <Pencil size={11} />
+              {editingScore ? "取消更正" : "人工更正"}
+            </button>
+          ) : null}
+          {grading && answer.score === null ? (
+            <Badge tone="gold">判分中</Badge>
+          ) : answer.needs_review ? (
+            <Badge tone="gold">待评分</Badge>
+          ) : answer.score === null || answer.is_correct === null ? (
+            <Badge tone="gold">待评分</Badge>
+          ) : answer.is_correct ? (
             <Badge tone="jade">
               <Check size={11} /> 正确
             </Badge>
-          ) : answer.needs_review ? (
-            <Badge tone="gold">待评分</Badge>
           ) : (
             <Badge tone="danger">{answer.score && answer.score > 0 ? "部分得分" : "错误"}</Badge>
           )}
-        </span>
+        </div>
       </div>
 
       <QuestionStem text={question.stem} className="mt-3 text-[15.5px]" />
@@ -349,44 +467,77 @@ function QuestionResultCard({
         <FillInputs question={question} value={response} disabled showCorrectness answer={question.answer} />
       ) : null}
 
-      {question.type === "short" || question.type === "calc" ? (
-        <div className="mt-3 rounded-md border border-line bg-paper-soft px-3.5 py-3">
-          <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">你的作答</p>
-          <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-soft">
-            {typeof response.text === "string" && response.text.trim() ? response.text : "（未作答）"}
-          </p>
-        </div>
-      ) : null}
-
       <AnswerFeedback question={question} answer={answer} />
+      <ReportReview attemptId={attemptId} item={item} />
 
-      {answer.needs_review ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-gold/30 bg-gold-soft/40 p-3">
-          <span className="text-[12.5px] text-ink-soft">AI 未能判分，请手动给分：</span>
+      {showManualForm ? (
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-gold/30 bg-gold-soft/45 p-3">
+          <span className="text-[12.5px] font-medium text-ink">
+            {answer.needs_review ? "AI 未能判分，请手动给分：" : "人工更正本题得分："}
+          </span>
           <Input
             type="number"
+            disabled={pending}
             min={0}
             max={question.points}
+            step="any"
+            aria-label={`第 ${question.ordinal} 题手动得分`}
             value={drafting}
             onChange={(event) => onDraft(event.target.value)}
             className="h-8 w-24 text-[13px]"
             placeholder="0"
           />
-          <span className="text-[12px] text-muted">/ {formatNumber(question.points)} 分</span>
+          <span className="num text-[12px] text-muted">/ {formatNumber(question.points)} 分</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => onDraft(String(question.points))}
+            className="h-8 px-2 text-[11.5px]"
+          >
+            满分
+          </Button>
+          <Input
+            value={note}
+            disabled={pending}
+            required
+            maxLength={500}
+            aria-label={`第 ${question.ordinal} 题评分说明`}
+            onChange={(event) => onNote(event.target.value)}
+            className="h-8 min-w-[10rem] flex-1 text-[12.5px]"
+            placeholder="更正原因（必填）"
+          />
           <Button
             size="sm"
             variant="secondary"
             loading={pending}
             onClick={async () => {
-              const score = Number(drafting);
-              if (!Number.isFinite(score) || score < 0 || score > question.points) {
+              if (!drafting.trim()) {
                 toast.push("请输入有效分数", "error");
+                return;
+              }
+              const score = Number(drafting);
+              if (!note.trim()) {
+                toast.push("请填写更正原因，方便日后复核", "error");
+                return;
+              }
+              if (!Number.isFinite(score) || score < 0 || score > question.points) {
+                toast.push(`分数须在 0 到 ${formatNumber(question.points)} 之间`, "error");
                 return;
               }
               setPending(true);
               try {
-                await onManualGrade({ attemptId, questionId: question.id, score, feedback: "手动评分" });
+                await onManualGrade({
+                  attemptId,
+                  questionId: question.id,
+                  score,
+                  feedback: note.trim(),
+                  expectedRevision: item.revision ?? 0,
+                });
                 toast.push("已记录评分", "success");
+                onDraft("");
+                onNote("");
+                setEditingScore(false);
               } catch (error) {
                 toast.push((error as Error).message, "error");
               } finally {

@@ -7,13 +7,14 @@ import {
   Sparkles,
   Target,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { useAnswerTrainingItem, useTrainingSession } from "../api/queries";
+import { useAnswerTrainingItem, useRetryTask, useTrainingSession } from "../api/queries";
 import type { Question, TrainingItem } from "../api/types";
 import { ScoreRing } from "../components/charts";
 import { SectionTitle } from "../components/layout";
+import { MathText } from "../components/math-text";
 import { AnswerEditor, DifficultyDots, QuestionStem } from "../components/question";
 import {
   Badge,
@@ -24,7 +25,8 @@ import {
   Skeleton,
   useToast,
 } from "../components/ui";
-import { QUESTION_TYPE_LABELS, TAG_TONES, cn, formatPercent } from "../lib/utils";
+import { feedbackText } from "../lib/answers";
+import { QUESTION_TYPE_LABELS, TAG_TONES, answerIsEmpty, cn, formatNumber, formatPercent } from "../lib/utils";
 
 function asQuestion(item: TrainingItem): Question {
   return {
@@ -42,20 +44,22 @@ function asQuestion(item: TrainingItem): Question {
 
 export function TrainingSessionPage() {
   const { id } = useParams<{ id: string }>();
+  return <TrainingSession key={id ?? "missing"} id={id} />;
+}
+
+function TrainingSession({ id }: { id?: string }) {
   const navigate = useNavigate();
   const toast = useToast();
   const session = useTrainingSession(id);
   const answerItem = useAnswerTrainingItem();
+  const retryTask = useRetryTask("training_plan", id);
 
   const [cursor, setCursor] = useState<number | null>(null);
-  const [response, setResponse] = useState<Record<string, unknown>>({});
+  const [responses, setResponses] = useState<Record<string, Record<string, unknown>>>({});
+  const submitting = useRef(false);
 
   const data = session.data;
   const items = useMemo(() => data?.items ?? [], [data?.items]);
-
-  useEffect(() => {
-    setResponse({});
-  }, [cursor]);
 
   if (session.isLoading) {
     return (
@@ -84,18 +88,35 @@ export function TrainingSessionPage() {
   const percent = total > 0 ? Math.round((answered / total) * 100) : 0;
 
   if (data.status === "generating") {
+    const job = data.job;
+    const hasRealProgress = typeof job?.progress === "number" && job.progress > 0;
     return (
       <div className="space-y-5">
+        <Link to="/training" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-ink">
+          <ArrowLeft size={13} /> 专项训练
+        </Link>
         <Card className="p-8">
           <div className="mx-auto max-w-md text-center">
-            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gold-soft text-gold">
+            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-gold/25 bg-gold-soft/70 text-gold">
               <Sparkles size={20} className="animate-pulse" />
             </span>
             <h2 className="font-serif-cn text-[20px] text-ink">正在设计专项训练</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
-              AI 会先讲解薄弱概念，再给出由浅入深的变式题。页面会自动刷新。
+              {data.reason?.retest ? "正在准备同难度新题并检查重复题干。" : "AI 会先讲解薄弱概念，再给出变式题。"}页面会自动刷新。
             </p>
-            <ProgressBar value={55} tone="gold" className="mt-5" />
+            <div className="mt-5 text-left">
+              <div className="mb-1.5 flex items-center justify-between text-[12px]">
+                <span className="font-medium text-ink-soft">{job?.stage || "生成中"}</span>
+                {hasRealProgress ? <span className="num text-muted">{job?.progress}%</span> : null}
+              </div>
+              <ProgressBar
+                value={job?.progress ?? 0}
+                indeterminate={!hasRealProgress}
+                tone="gold"
+                label="专项训练生成进度"
+              />
+            </div>
+            {job?.message ? <p className="mt-3 text-[12px] text-muted">{job.message}</p> : null}
           </div>
         </Card>
       </div>
@@ -104,37 +125,65 @@ export function TrainingSessionPage() {
 
   if (data.status === "failed") {
     return (
-      <Card className="p-8">
-        <EmptyState
-          icon={<CircleAlert size={20} />}
-          title="训练生成失败"
-          description={data.error || "请回到薄弱点页面重新发起一次训练。"}
-          action={<Button onClick={() => navigate("/weakness")}>重新发起</Button>}
-        />
-      </Card>
+      <div className="space-y-5">
+        <Link to="/training" className="inline-flex items-center gap-1 text-[12px] text-muted hover:text-ink">
+          <ArrowLeft size={13} /> 专项训练
+        </Link>
+        <Card className="p-8">
+          <EmptyState
+            icon={<CircleAlert size={20} />}
+            title="训练生成失败"
+            description={data.error || "训练生成中断，可以重试。"}
+            action={<Button loading={retryTask.isPending} onClick={() => {
+              void retryTask.mutateAsync().catch((error: Error) => toast.push(error.message, "error"));
+            }}>重试生成</Button>}
+          />
+        </Card>
+      </div>
     );
   }
 
   const firstUnanswered = items.findIndex((item) => !item.answered);
   const fallbackIndex = items.length > 0 ? items.length - 1 : 0;
   const activeIndex = cursor ?? (firstUnanswered === -1 ? fallbackIndex : firstUnanswered);
-  const item = items[Math.min(activeIndex, Math.max(0, items.length - 1))];
+  const item = items[Math.max(0, Math.min(activeIndex, Math.max(0, items.length - 1)))];
   const completed = data.status === "completed";
   const showSummary = completed && (cursor === null || cursor >= items.length);
 
+  const nextTargetIndex = (fromIndex: number, isNowCompleted: boolean): number => {
+    if (isNowCompleted) {
+      return fromIndex >= items.length - 1 ? items.length : fromIndex + 1;
+    }
+    const after = items.findIndex((entry, idx) => idx > fromIndex && !entry.answered);
+    if (after !== -1) return after;
+    const before = items.findIndex((entry, idx) => idx < fromIndex && !entry.answered);
+    if (before !== -1) return before;
+    return Math.min(items.length - 1, fromIndex + 1);
+  };
+
   const submitAnswer = async () => {
-    if (!id || !item) return;
+    if (!id || !item || submitting.current) return;
+    if (item.answered) {
+      setCursor(nextTargetIndex(activeIndex, completed));
+      return;
+    }
+    // Pin the resumed question before the mutation advances firstUnanswered in the cache.
+    // Its feedback, including the last question's feedback, remains visible until Next.
+    setCursor(activeIndex);
+    submitting.current = true;
     try {
-      await answerItem.mutateAsync({
+      const updated = await answerItem.mutateAsync({
         sessionId: id,
         itemId: item.id,
-        response: item.stage === "explain" ? { read: true } : response,
+        response: item.stage === "explain" ? { read: true } : responses[item.id] ?? {},
       });
       if (item.stage === "explain") {
-        setCursor(activeIndex + 1);
+        setCursor(nextTargetIndex(activeIndex, updated.status === "completed"));
       }
     } catch (error) {
       toast.push((error as Error).message, "error");
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -150,21 +199,26 @@ export function TrainingSessionPage() {
         </span>
       </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line/70 pb-4">
         <div>
-          <p className="mb-1 flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-muted">
+          <p className="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-muted">
             <Dumbbell size={12} /> 专项训练
           </p>
           <h1 className="font-serif-cn text-[24px] leading-tight text-ink">
             {data.target_kp_names.join(" · ") || "针对性训练"}
           </h1>
           <p className="mt-1.5 text-[13px] text-ink-soft">
-            {data.mode === "explain_heavy"
+            {data.reason?.retest ? "七天复测 · 请独立作答，提交后查看解析" : data.mode === "explain_heavy"
               ? "重讲解：先把概念讲透，再少量练习"
               : data.mode === "drill_heavy"
                 ? "重刷题：以变式题为主"
-                : "讲练结合：讲解 + 由浅入深的变式题"}
+                : "讲练结合 · 概念讲解与变式练习"}
           </p>
+          {data.reason?.difficulty?.map((entry, index) => (
+            <p key={entry.kp_id} className="mt-1 break-words text-[12px] text-muted">
+              {data.reason.kp_names?.[index]} · {entry.level} 级 · {entry.reason}
+            </p>
+          ))}
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={completed ? "jade" : "gold"}>{completed ? "已完成" : "进行中"}</Badge>
@@ -174,14 +228,29 @@ export function TrainingSessionPage() {
         </div>
       </div>
 
-      <Card className="px-4 py-3">
-        <ProgressBar value={percent} tone={completed ? "jade" : "ink"} />
+      <Card className="px-4 py-3.5">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] text-muted">训练进度</p>
+            <p className="mt-0.5 truncate text-[12.5px] font-medium text-ink">
+              {showSummary
+                ? "本轮训练已完成"
+                : `第 ${Math.min(activeIndex + 1, total)} 项 · ${item?.stage === "explain" ? "概念讲解" : item ? QUESTION_TYPE_LABELS[item.type] : "练习"}`}
+            </p>
+          </div>
+          <span className="num shrink-0 text-[12px] text-muted">{answered}/{total}</span>
+        </div>
+        <ProgressBar
+          value={percent}
+          tone={completed ? "jade" : "ink"}
+          label="本轮训练完成度"
+        />
       </Card>
 
       {showSummary ? (
         <TrainingSummary data={data} onRestart={() => setCursor(0)} />
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_240px]">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_248px]">
           <div>
             {!item ? (
               <Card className="p-8">
@@ -191,7 +260,7 @@ export function TrainingSessionPage() {
               <Card className="p-6">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone="accent">概念讲解</Badge>
-                  <span className="text-[11.5px] text-muted">{item.ordinal} / {total}</span>
+                  <span className="num text-[11.5px] text-muted">{item.ordinal} / {total}</span>
                   {item.answered ? <Badge tone="jade">已阅读</Badge> : null}
                 </div>
                 <h2 className="mt-3 font-serif-cn text-[19px] text-ink">
@@ -199,27 +268,27 @@ export function TrainingSessionPage() {
                 </h2>
                 <div className="mt-3 space-y-4">
                   <div>
-                    <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">概念重述</p>
+                    <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">概念重述</p>
                     <p className="whitespace-pre-wrap text-[14px] leading-[1.85] text-ink-soft">
-                      {item.payload.content?.concept}
+                      <MathText text={item.payload.content?.concept ?? ""} />
                     </p>
                   </div>
                   {item.payload.content?.why_wrong ? (
-                    <div className="rounded-md border-l-2 border-accent/50 bg-accent-soft/40 px-3.5 py-2.5">
-                      <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-accent">你上次为什么错</p>
+                    <div className="rounded-lg border-l-2 border-accent/60 bg-accent-soft/45 px-3.5 py-2.5">
+                      <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-accent">你上次为什么错</p>
                       <p className="text-[13px] leading-relaxed text-ink-soft">
-                        {item.payload.content.why_wrong}
+                        <MathText text={item.payload.content.why_wrong} />
                       </p>
                     </div>
                   ) : null}
                   {item.payload.content?.pitfalls && item.payload.content.pitfalls.length > 0 ? (
                     <div>
-                      <p className="mb-1.5 text-[11px] uppercase tracking-[0.14em] text-muted">易错点</p>
+                      <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">易错点</p>
                       <ul className="space-y-1.5">
                         {item.payload.content.pitfalls.map((pitfall, index) => (
                           <li key={index} className="flex gap-2 text-[13px] leading-relaxed text-ink-soft">
-                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" />
-                            {pitfall}
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" />
+                            <span><MathText text={pitfall} /></span>
                           </li>
                         ))}
                       </ul>
@@ -227,10 +296,10 @@ export function TrainingSessionPage() {
                   ) : null}
                   {item.payload.content?.example ? (
                     <div>
-                      <p className="mb-1.5 text-[11px] uppercase tracking-[0.14em] text-muted">一个例子</p>
-                      <p className="rounded-md bg-paper-deep/60 px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-soft">
-                        {item.payload.content.example}
-                      </p>
+                      <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">一个例子</p>
+                      <div className="rounded-lg bg-paper-deep/65 px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-soft">
+                        <MathText text={item.payload.content.example} />
+                      </div>
                     </div>
                   ) : null}
                 </div>
@@ -248,11 +317,11 @@ export function TrainingSessionPage() {
             ) : (
               <QuizCard
                 item={item}
-                response={response}
-                onChange={setResponse}
+                response={responses[item.id] ?? {}}
+                onChange={(next) => setResponses((current) => ({ ...current, [item.id]: next }))}
                 submitting={answerItem.isPending}
                 onSubmit={() => void submitAnswer()}
-                onNext={() => setCursor(Math.min(items.length, activeIndex + 1))}
+                onNext={() => setCursor(nextTargetIndex(activeIndex, completed))}
                 indexLabel={`${item.ordinal} / ${total}`}
               />
             )}
@@ -268,9 +337,10 @@ export function TrainingSessionPage() {
                   <li key={entry.id}>
                     <button
                       type="button"
+                      disabled={answerItem.isPending}
                       onClick={() => setCursor(index)}
                       className={cn(
-                        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] transition-colors",
+                        "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium transition-colors",
                         isActive ? "bg-ink text-paper-soft" : "text-ink-soft hover:bg-paper-deep",
                       )}
                     >
@@ -296,6 +366,16 @@ export function TrainingSessionPage() {
                 );
               })}
             </ol>
+            {completed ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="mt-3 w-full"
+                onClick={() => setCursor(items.length)}
+              >
+                查看总结
+              </Button>
+            ) : null}
             <div className="mt-3 space-y-1.5 border-t border-line pt-3 text-[11.5px] text-muted">
               <p className="flex items-center gap-1.5">
                 <Target size={12} /> 目标：{data.target_kp_names.length} 个知识点
@@ -329,16 +409,25 @@ function QuizCard({
   const question = asQuestion(item);
   const feedback = item.feedback ?? {};
   const tag = typeof feedback.error_tag === "string" ? feedback.error_tag : "";
+  const hits = Array.isArray(feedback.rubric_hits)
+    ? (feedback.rubric_hits as { point: string; hit: boolean; comment?: string }[])
+    : [];
+  const note = feedbackText(feedback);
   const correct = item.correct === true;
 
   return (
     <Card className="p-6">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="neutral">{QUESTION_TYPE_LABELS[item.type]}</Badge>
-        <span className="text-[11.5px] text-muted">{indexLabel}</span>
+        <span className="num text-[11.5px] text-muted">{indexLabel}</span>
         <DifficultyDots value={question.difficulty} />
         {item.answered ? (
           <Badge tone={correct ? "jade" : "danger"}>{correct ? "回答正确" : "需要再看一遍"}</Badge>
+        ) : null}
+        {item.answered && item.score !== null ? (
+          <span className="num text-[12px] text-muted">
+            得分 {formatNumber(item.score)} / {formatNumber(question.points)}
+          </span>
         ) : null}
         {tag ? <Badge tone={TAG_TONES[tag] ?? "gold"}>归因：{tag}</Badge> : null}
       </div>
@@ -349,34 +438,63 @@ function QuizCard({
         question={question}
         value={item.answered ? (item.response as Record<string, unknown>) : response}
         onChange={onChange}
-        disabled={item.answered}
+        disabled={item.answered || submitting}
       />
 
       {item.answered ? (
-        <div className="mt-5 space-y-3 rounded-md border border-line bg-paper-deep/40 p-4">
+        <div className="mt-5 space-y-3 rounded-lg border border-line bg-paper-deep/45 p-4">
           <div className="grid gap-3 md:grid-cols-2">
             <div>
-              <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">参考答案</p>
+              <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">参考答案</p>
               <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-soft">
-                {renderAnswer(item)}
+                <MathText text={renderAnswer(item)} />
               </p>
             </div>
             <div>
-              <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">点评</p>
+              <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">点评</p>
               <p className="text-[13px] leading-relaxed text-ink-soft">
-                {typeof feedback.comment === "string" && feedback.comment
-                  ? feedback.comment
-                  : correct
-                    ? "作答正确，可以进入下一项。"
-                    : "对照参考答案再理解一遍，然后继续。"}
+                <MathText
+                  text={
+                    note ||
+                    (correct
+                      ? "作答正确，可以进入下一项。"
+                      : "对照参考答案再理解一遍，然后继续。")
+                  }
+                />
               </p>
             </div>
           </div>
+          {hits.length > 0 ? (
+            <div>
+              <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">评分要点</p>
+              <ul className="space-y-1.5">
+                {hits.map((hit, index) => (
+                  <li key={index} className="flex items-start gap-2 text-[12.5px]">
+                    <span
+                      className={cn(
+                        "mt-1 h-1.5 w-1.5 shrink-0 rounded-full",
+                        hit.hit ? "bg-jade" : "bg-danger/70",
+                      )}
+                    />
+                    <span className={hit.hit ? "text-ink-soft" : "text-muted"}>
+                      <MathText text={hit.point} />
+                      {hit.comment ? (
+                        <span className="text-muted">
+                          {" · "}
+                          <MathText text={hit.comment} />
+                        </span>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {item.payload.explanation ? (
             <div>
-              <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">解析</p>
+              <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">解析</p>
               <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-soft">
-                {item.payload.explanation}
+                <MathText text={item.payload.explanation} />
               </p>
             </div>
           ) : null}
@@ -389,7 +507,7 @@ function QuizCard({
             下一项
           </Button>
         ) : (
-          <Button variant="primary" loading={submitting} onClick={onSubmit}>
+          <Button variant="primary" loading={submitting} disabled={answerIsEmpty(response)} onClick={onSubmit}>
             提交答案
           </Button>
         )}
@@ -469,7 +587,7 @@ function TrainingSummary({
         <SectionTitle title="训练小结" description="基于本轮作答数据生成。" />
         {summary.mastered && summary.mastered.length > 0 ? (
           <div className="mb-4">
-            <p className="mb-1.5 text-[11px] uppercase tracking-[0.14em] text-muted">已稳住</p>
+            <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">已稳住</p>
             <div className="flex flex-wrap gap-1.5">
               {summary.mastered.map((name) => (
                 <Badge key={name} tone="jade">
@@ -480,19 +598,19 @@ function TrainingSummary({
           </div>
         ) : null}
 
-        <p className="mb-1.5 text-[11px] uppercase tracking-[0.14em] text-muted">下一步</p>
+        <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">下一步</p>
         <ol className="space-y-2">
           {(summary.next_steps ?? ["再完成一轮同类训练以巩固。"]).map((step, index) => (
             <li key={index} className="flex gap-2 text-[13px] leading-relaxed text-ink-soft">
-              <span className="num mt-0.5 text-[11px] text-accent">{index + 1}</span>
+              <span className="num mt-0.5 text-[11px] font-medium text-accent">{index + 1}</span>
               {step}
             </li>
           ))}
         </ol>
 
         <div className="mt-6 flex flex-wrap gap-2 border-t border-line pt-4">
-          <Button variant="primary" onClick={() => navigate("/weakness")}>
-            回到薄弱点
+          <Button variant="primary" onClick={() => navigate(data.reason?.retest ? "/training" : "/weakness")}>
+            {data.reason?.retest ? "查看复测对比" : "回到薄弱点"}
           </Button>
           <Button variant="secondary" onClick={onRestart}>
             再看一遍本轮

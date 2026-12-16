@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from typing import Any
 
 from ...constants import ERROR_TAGS
@@ -82,7 +83,7 @@ class MockProvider:
             text = chunk.get("text", "")
             heading = (chunk.get("heading") or "").strip()
             terms = extract_terms(text, top_n=6)
-            if heading and 2 <= len(heading) <= 16:
+            if heading and 2 <= len(heading) <= 16 and not re.fullmatch(r"第\s*\d+\s*页", heading):
                 terms = [heading] + [t for t in terms if t != heading]
             for term in terms:
                 entry = seen.setdefault(
@@ -140,7 +141,8 @@ class MockProvider:
             raise LLMError("mock provider: no source chunks supplied")
 
         questions: list[dict] = []
-        cursor = 0
+        variant_offset = int(ctx.get("variant_offset") or 0)
+        cursor = variant_offset
         for spec in specs:
             qtype = str(spec.get("type", "single"))
             count = int(spec.get("count", 0))
@@ -155,9 +157,11 @@ class MockProvider:
                     term_pool=term_pool,
                     kp_names=kp_names,
                     difficulty=difficulty,
-                    variant_index=i,
+                    variant_index=variant_offset + i,
                 )
                 if question:
+                    question["source_indices"] = [int(chunk.get("index", 0))]
+                    question["source_quote"] = chunk.get("text", "")[:500]
                     questions.append(question)
         if not questions:
             raise LLMError("mock provider: could not build any question from the material")
@@ -419,7 +423,9 @@ class MockProvider:
     # ── diagnosis ──────────────────────────────────────────
     def _diagnose(self, ctx: dict) -> dict:
         items = ctx.get("items") or []
-        accuracy = float(ctx.get("accuracy") or 0.0)
+        # Grading supplies a percentage (0..100), including 1 for one percent.
+        # Inferring the unit from its magnitude turns that boundary into 100%.
+        accuracy = float(ctx.get("accuracy") or 0.0) / 100.0
         per_question = []
         tag_counts: dict[str, int] = {}
 
@@ -524,6 +530,22 @@ class MockProvider:
 
         items: list[dict] = []
         first = targets[0] if targets else {}
+        if ctx.get("retest"):
+            from ..learning_evidence import stem_key
+
+            blocked = set(ctx.get("blocked", []))
+            for index in range(8):
+                for chunk in chunks:
+                    for kind in ("single", "truefalse", "fill"):
+                        question = self._build_question(
+                            qtype=kind, chunk={**chunk, "kp_names": kp_names}, rng=rng,
+                            term_pool=term_pool, kp_names=kp_names,
+                            difficulty=first["difficulty"], variant_index=index,
+                        )
+                        if question and stem_key(question["stem"]) not in blocked:
+                            question.update(stage="variant", kp_name=kp_names[0])
+                            return {"focus": focus, "items": [question]}
+            raise LLMError("未找到可用的复测新题，请补充相关资料")
         first_chunk = chunks[0] if chunks else {"text": "", "kp_names": kp_names}
         sentences = [s for s in split_sentences(first_chunk.get("text", "")) if len(s) > 10]
         concept = truncate(
@@ -567,6 +589,7 @@ class MockProvider:
         )
         for i in range(max(0, item_count - 1)):
             kp_name = kp_names[i % len(kp_names)]
+            level = (targets[i % len(targets)].get("difficulty") if targets else None) or (2 if i < 2 else 3)
             chunk = chunks[(i + 1) % len(chunks)] if chunks else first_chunk
             qtype = type_cycle[i % len(type_cycle)]
             question = self._build_question(
@@ -575,11 +598,19 @@ class MockProvider:
                 rng=rng,
                 term_pool=term_pool,
                 kp_names=[kp_name],
-                difficulty=2 if i < 2 else 3,
+                difficulty=level,
                 variant_index=i,
             )
             if not question:
-                continue
+                chunk_text = chunk.get("text", "")
+                chunk_sentences = [s for s in split_sentences(chunk_text) if len(s) > 8]
+                question = self._free_response_question(
+                    "short",
+                    kp_name,
+                    chunk_sentences,
+                    chunk_text,
+                    level,
+                )
             question["stage"] = "variant" if i < 2 else "drill"
             question["kp_name"] = kp_name
             items.append(question)
@@ -602,7 +633,7 @@ class MockProvider:
             next_steps = ["回到资料原文重建概念，再走一轮基础专项", "放慢节奏，先保证要点说全"]
         return {
             "verdict": verdict,
-            "mastered": [k for k in kp_names if accuracy >= 0.5],
+            "mastered": list(dict.fromkeys(k for k in kp_names if k and accuracy >= 0.5)),
             "next_steps": next_steps,
             "encouragement": "每补上一个漏洞，你的知识网络就更稳一分。",
         }

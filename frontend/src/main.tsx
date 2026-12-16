@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import App from "./App";
+import { AuthGate } from "./components/auth-gate";
 import { ToastProvider } from "./components/ui";
 import { SubjectProvider } from "./lib/subject";
 import "./styles/index.css";
@@ -25,11 +26,13 @@ createRoot(container).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <SubjectProvider>
-          <ToastProvider>
-            <App />
-          </ToastProvider>
-        </SubjectProvider>
+        <AuthGate>
+          <SubjectProvider>
+            <ToastProvider>
+              <App />
+            </ToastProvider>
+          </SubjectProvider>
+        </AuthGate>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

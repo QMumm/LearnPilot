@@ -1,0 +1,37 @@
+[
+  {
+    "id": "chinese_mixed",
+    "title": "数据结构事实与混合题型",
+    "kp_names": ["线性表", "栈与队列", "二叉树"],
+    "text": "线性表是由相同类型元素构成的有限序列，元素之间是一对一的线性关系。线性表的顺序存储使用一块连续内存，随机访问的时间复杂度是 O(1)，插入和删除需要移动元素。线性表的链式存储通过指针连接节点。栈是一种后进先出的线性表，只允许在栈顶进行插入和删除操作，典型应用是函数调用栈。队列是一种先进先出的线性表，入队发生在队尾，出队发生在队头，典型应用是任务调度。二叉树每个节点最多有两个子节点，分为左子树和右子树。二叉搜索树要求左子树所有节点小于根节点，右子树所有节点大于根节点。",
+    "specs": [
+      {"type": "single", "count": 2, "points": 5},
+      {"type": "multiple", "count": 1, "points": 6},
+      {"type": "truefalse", "count": 1, "points": 3},
+      {"type": "fill", "count": 1, "points": 4},
+      {"type": "short", "count": 1, "points": 8},
+      {"type": "calc", "count": 1, "points": 8}
+    ],
+    "expected": "ready"
+  },
+  {
+    "id": "formula",
+    "title": "一元二次函数与公式",
+    "kp_names": ["二次函数", "判别式"],
+    "text": "一元二次函数的一般形式为 f(x)=ax^2+bx+c，其中 a 不等于零。二次函数图像的对称轴为 x=-b/(2a)，对称轴通过抛物线的顶点。对于一元二次方程 ax^2+bx+c=0，判别式为 Δ=b^2-4ac。判别式大于零时方程有两个不同的实数根。判别式等于零时方程有两个相等的实数根。判别式小于零时方程没有实数根。",
+    "specs": [
+      {"type": "single", "count": 1, "points": 5},
+      {"type": "fill", "count": 1, "points": 5},
+      {"type": "calc", "count": 1, "points": 10}
+    ],
+    "expected": "ready"
+  },
+  {
+    "id": "no_source",
+    "title": "无可用原文时拒绝命题",
+    "kp_names": ["缺少原文"],
+    "text": "",
+    "specs": [{"type": "single", "count": 1, "points": 5}],
+    "expected": "failed"
+  }
+]

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderToString } from "react-dom/server";
+import { renderToReadableStream, renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -30,7 +30,7 @@ const card: ReviewCardDetail = {
   history: [{ id: "history-1", response: { text: "历史作答唯一标记" }, score: 0, is_correct: false, feedback: {}, created_at: "2026-01-01T00:00:00Z" }],
 };
 
-function renderReview(path: string, detail = card, activeSubject = subject): string {
+async function renderReview(path: string, detail = card, activeSubject = subject): Promise<string> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: Infinity } } });
   client.setQueryData(qk.subjects, [activeSubject]);
   client.setQueryData(qk.review(detail.id), detail);
@@ -38,20 +38,25 @@ function renderReview(path: string, detail = card, activeSubject = subject): str
     items: [detail], total: 1, page: 1, page_size: 20,
     stats: { total: 1, active: 1, due: 1, mastered: 0 },
   });
-  return renderToString(
+  const errors: unknown[] = [];
+  const stream = await renderToReadableStream(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <SubjectProvider><ToastProvider><App /></ToastProvider></SubjectProvider>
       </MemoryRouter>
     </QueryClientProvider>,
+    { onError: (error) => { errors.push(error); } },
   );
+  await stream.allReady;
+  if (errors.length) throw errors[0];
+  return new Response(stream).text();
 }
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("mistake notebook", () => {
-  it("renders collected questions and the review link without previous responses", () => {
-    const html = renderReview("/reviews");
+  it("renders collected questions and the review link without previous responses", async () => {
+    const html = await renderReview("/reviews");
     expect(html).toContain("请解释链表的插入过程");
     expect(html).toContain('href="/reviews/review-1"');
     expect(html).toContain("链表测验");
@@ -60,8 +65,8 @@ describe("mistake notebook", () => {
     expect(html).not.toContain("参考答案唯一标记");
   });
 
-  it("starts a due review with an empty response and concealed solution and history", () => {
-    const html = renderReview("/reviews/review-1");
+  it("starts a due review with an empty response and concealed solution and history", async () => {
+    const html = await renderReview("/reviews/review-1");
     expect(html).toContain("请解释链表的插入过程");
     expect(html).toContain("提交本次复习");
     expect(html).toContain("展开上次作答与参考解析");
@@ -70,15 +75,15 @@ describe("mistake notebook", () => {
     }
   });
 
-  it("does not offer submission before a review is due", () => {
-    const html = renderReview("/reviews/review-1", { ...card, due_at: "2099-01-01T00:00:00Z" });
+  it("does not offer submission before a review is due", async () => {
+    const html = await renderReview("/reviews/review-1", { ...card, due_at: "2099-01-01T00:00:00Z" });
     expect(html).toContain("尚未到复习时间");
     expect(html).not.toContain("提交本次复习");
     expect(html).toContain("disabled");
   });
 
-  it("does not show a question from another selected study space", () => {
-    const html = renderReview("/reviews/review-1", card, { ...subject, id: "space-2" });
+  it("does not show a question from another selected study space", async () => {
+    const html = await renderReview("/reviews/review-1", card, { ...subject, id: "space-2" });
     expect(html).toContain("这道题属于另一个学习空间");
     expect(html).not.toContain("请解释链表的插入过程");
     expect(html).not.toContain("提交本次复习");
@@ -92,6 +97,27 @@ describe("mistake notebook", () => {
     expect(html).toContain("本次实际作答");
     expect(html).toContain("参考答案唯一标记");
     expect(html).not.toContain("（未作答）");
+  });
+
+  it("does not mark an ungraded response as incorrect", () => {
+    const html = renderToString(<AnswerFeedback question={card.question} answer={{
+      response: { text: "等待 AI 判分的作答" }, score: null,
+      is_correct: null, grading_source: "pending", needs_review: false, feedback: {},
+    }} />);
+    expect(html).toContain("待评分");
+    expect(html).not.toContain("作答有误");
+    expect(html).not.toContain("作答正确");
+  });
+
+  it("shows mistake badge and detail fallback for historical wrong answers without score", () => {
+    const html = renderToString(<AnswerFeedback question={card.question} answer={{
+      response: { text: "旧错误作答" }, score: null,
+      is_correct: false, grading_source: "", needs_review: false,
+      feedback: { detail: "AI 评分失败：超时，请手动给分。" },
+    }} />);
+    expect(html).toContain("作答有误");
+    expect(html).not.toContain("待评分");
+    expect(html).toContain("AI 评分失败：超时，请手动给分。");
   });
 
   it("treats UTC due times inclusively and excludes mastered or invalid dates", () => {

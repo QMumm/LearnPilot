@@ -1,0 +1,16 @@
+# Test-only override. Production uses compose.yaml with the HTTPS gateway.
+services:
+  gateway:
+    profiles: ["public-edge"]
+
+  frontend:
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  backend:
+    environment:
+      APP_ENV: development
+      AUTH_ENABLED: "true"
+      AUTH_COOKIE_SECURE: "false"
+      PUBLIC_ORIGIN: http://127.0.0.1:8080
+      LLM_PROVIDER: mock

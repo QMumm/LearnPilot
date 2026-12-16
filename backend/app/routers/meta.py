@@ -2,14 +2,58 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from dataclasses import replace
 
-from ..schemas import SettingsIn, SettingsOut, StatsOverview
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
+from ..capacity import limit_history_reads
+from ..db import db_session
+
+from ..schemas import ReviewSchedule, SettingsIn, SettingsOut, StatsOverview, WeeklyReport
+from ..services.weekly import weekly_report
 from ..services import analytics
 from ..services.llm import LLMError, LLMRequest, build_provider
 from ..services.settings_service import load_runtime_llm, save_llm_settings
+from ..services.review_settings import load_review_schedule, save_review_schedule
 
 router = APIRouter()
+
+
+@router.get("/health/live")
+async def liveness() -> dict:
+    return {"status": "ok"}
+
+
+@router.get("/health/ready")
+def readiness():
+    from ..config import get_settings
+    from ..services.jobs import runner
+
+    try:
+        with db_session() as session:
+            session.execute(text("SELECT 1"))
+        if get_settings().auth_enabled:
+            from ..auth import control_db
+
+            with control_db() as connection:
+                connection.execute("SELECT count(*) FROM users").fetchone()
+        if get_settings().worker_threads > 0 and not runner.healthy:
+            raise RuntimeError("Background workers unavailable")
+    except Exception:
+        return JSONResponse(status_code=503, content={"status": "unavailable"})
+    return {"status": "ok"}
+
+
+@router.get('/settings/review', response_model=ReviewSchedule)
+def read_review_settings() -> ReviewSchedule:
+    return load_review_schedule()
+
+
+@router.put('/settings/review', response_model=ReviewSchedule)
+def update_review_settings(payload: ReviewSchedule) -> ReviewSchedule:
+    return save_review_schedule(payload)
 
 
 @router.get("/health")
@@ -36,11 +80,11 @@ def _settings_payload(runtime) -> dict:  # noqa: ANN001
         "notice": runtime.notice(),
         "options": {
             "providers": [
-                {"value": "auto", "label": "自动（有 Key 用 DeepSeek，否则离线）"},
-                {"value": "deepseek", "label": "DeepSeek API"},
+                {"value": "auto", "label": "自动（有 Key 使用兼容渠道，否则离线）"},
+                {"value": "deepseek", "label": "OpenAI 兼容渠道"},
                 {"value": "mock", "label": "离线模拟引擎"},
             ],
-            "models": ["deepseek-chat", "deepseek-reasoner"],
+            "models": [],
         },
     }
 
@@ -53,17 +97,26 @@ def read_settings() -> dict:
 @router.put("/settings", response_model=SettingsOut)
 def update_settings(payload: SettingsIn) -> dict:
     data = payload.model_dump(exclude_none=True)
+    preview = load_runtime_llm(data)
+    if not preview.offline and not preview.model:
+        try:
+            data["model"] = build_provider(preview).discover_model()
+        except LLMError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     runtime = save_llm_settings(data)
     return _settings_payload(runtime)
 
 
 @router.post("/settings/test")
-def test_settings() -> dict:
-    runtime = load_runtime_llm()
+def test_settings(payload: SettingsIn | None = None) -> dict:
+    runtime = load_runtime_llm(payload.model_dump(exclude_none=True) if payload is not None else None)
     provider = build_provider(runtime)
     if provider.name == "mock":
-        return {"ok": True, "provider": "mock", "message": "离线模拟引擎可用，无需联网。"}
+        return {"ok": True, "provider": "mock", "model": runtime.model, "message": "离线模拟引擎可用，无需联网。"}
     try:
+        if not runtime.model:
+            runtime = replace(runtime, model=provider.discover_model())
+            provider = build_provider(runtime)
         result = provider.complete(
             LLMRequest(
                 purpose="connectivity_test",
@@ -86,5 +139,13 @@ def test_settings() -> dict:
 
 
 @router.get("/stats/overview", response_model=StatsOverview)
-def stats_overview() -> dict:
-    return analytics.overview()
+def stats_overview(subject_id: str | None = None) -> dict:
+    return analytics.overview(subject_id=subject_id)
+
+
+@router.get("/stats/weekly", response_model=WeeklyReport, dependencies=[Depends(limit_history_reads, scope="function")])
+def stats_weekly(subject_id: str = Query(min_length=1, max_length=32), weeks_ago: int = Query(0, ge=0, le=52),
+                 pair_page: int = Query(1, ge=1, le=2147483647),
+                 time_zone: str = Query("Asia/Shanghai", max_length=80, pattern=r"^[A-Za-z0-9_+/-]+$")):
+    with db_session() as session:
+        return weekly_report(session, subject_id, weeks_ago, time_zone, pair_page=pair_page)

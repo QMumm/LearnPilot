@@ -2,19 +2,15 @@ import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Question, QuestionDetail } from "../api/types";
-import { blankCount, correctKeys, selectedKeys, studentAnswerText } from "../lib/answers";
+import { blankCount, correctKeys, feedbackText, selectedKeys, studentAnswerText, trueFalseKey } from "../lib/answers";
 import { cn, difficultyDots, formatNumber } from "../lib/utils";
 import { Badge } from "./ui";
+import { MathText } from "./math-text";
 
 export function QuestionStem({ text, className }: { text: string; className?: string }) {
-  const blocks = (text ?? "").split(/\n+/).filter(Boolean);
   return (
     <div className={cn("space-y-2 font-serif-cn text-[16.5px] leading-[1.85] text-ink", className)}>
-      {blocks.map((block, index) => (
-        <p key={index} className="whitespace-pre-wrap">
-          {block}
-        </p>
-      ))}
+      <MathText text={text} />
     </div>
   );
 }
@@ -88,10 +84,10 @@ export function OptionList({
             disabled={disabled}
             onClick={() => toggle(option.key)}
             className={cn(
-              "group flex w-full items-start gap-3 rounded-md border px-3.5 py-3 text-left transition-colors",
+              "group flex w-full items-start gap-3 rounded-lg border px-3.5 py-3 text-left transition-[transform,background-color,border-color] duration-150 enabled:active:scale-[0.995]",
               "disabled:cursor-default",
               !showCorrectness && isSelected
-                ? "border-ink bg-ink/[0.035]"
+                ? "border-ink bg-ink/[0.04] shadow-[0_1px_2px_rgba(25,40,62,0.06)]"
                 : "border-line bg-paper-soft",
               !showCorrectness && !disabled && !isSelected && "hover:border-line-strong hover:bg-paper-deep/40",
               isCorrect && "border-jade/60 bg-jade-soft/70",
@@ -115,11 +111,11 @@ export function OptionList({
             </span>
             <span
               className={cn(
-                "text-[14px] leading-[1.6]",
+                "min-w-0 text-[14px] leading-[1.6]",
                 isSelected || isCorrect ? "text-ink" : "text-ink-soft",
               )}
             >
-              {option.text}
+              <MathText text={option.text} />
             </span>
           </button>
         );
@@ -141,8 +137,7 @@ export function TrueFalseList({
   correct?: string[];
   showCorrectness?: boolean;
 }) {
-  const raw = value.value;
-  const current = typeof raw === "boolean" ? (raw ? "T" : "F") : typeof raw === "string" ? raw : "";
+  const current = trueFalseKey(value.value);
   const options = [
     { key: "T", label: "正确", hint: "T" },
     { key: "F", label: "错误", hint: "F" },
@@ -203,11 +198,14 @@ export function FillInputs({
   return (
     <div className="mt-4 space-y-2.5">
       {blanks.map((text, index) => {
-        const expected = showCorrectness && answer?.blanks && Array.isArray(answer.blanks)
-          ? ((answer.blanks as string[][])[index] ?? []).join(" / ")
-          : "";
-        const matched = Boolean(showCorrectness) && expected
-          ? expected.split(" / ").some((candidate) => candidate.trim() === text.trim())
+        const candidates =
+          showCorrectness && answer?.blanks && Array.isArray(answer.blanks)
+            ? ((answer.blanks as string[][])[index] ?? [])
+            : [];
+        const expected = candidates.join(" / ");
+        const normText = text.trim().toLowerCase();
+        const matched = Boolean(showCorrectness) && candidates.length > 0 && normText.length > 0
+          ? candidates.some((candidate) => candidate.trim().toLowerCase() === normText)
           : false;
         return (
           <label key={index} className="flex flex-wrap items-center gap-2.5">
@@ -223,14 +221,14 @@ export function FillInputs({
               placeholder="填写关键词"
               className={cn(
                 "h-10 min-w-0 flex-1 rounded-md border bg-paper-soft px-3 text-sm text-ink",
-                "placeholder:text-muted focus:border-ink/40 focus:bg-white focus:outline-none",
+                "placeholder:text-muted focus:border-accent/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent/25",
                 "disabled:bg-paper-deep/60",
                 matched ? "border-jade/50 bg-jade-soft/40" : "border-line-strong",
               )}
             />
             {showCorrectness && expected ? (
               <span className={cn("text-[12px]", matched ? "text-jade" : "text-ink-soft")}>
-                参考：{expected}
+                参考：<MathText text={expected} />
               </span>
             ) : null}
           </label>
@@ -263,22 +261,27 @@ export function AnswerEditor({
       return (
         <FillInputs question={question} value={value} onChange={onChange} disabled={disabled} />
       );
-    default:
+    default: {
+      const text = typeof value.text === "string" ? value.text : "";
+      const charCount = text.trim().length;
       return (
         <div className="mt-4">
           <textarea
-            value={typeof value.text === "string" ? value.text : ""}
+            value={text}
             disabled={disabled}
+            aria-label="主观题作答"
             onChange={(event) => onChange({ text: event.target.value })}
             placeholder="按评分要点分条作答，先写结论再写理由。"
             rows={6}
-            className="w-full resize-y rounded-md border border-line-strong bg-paper-soft px-3.5 py-3 text-[14px] leading-relaxed text-ink placeholder:text-muted focus:border-ink/40 focus:bg-white focus:outline-none disabled:bg-paper-deep/60"
+            className="w-full resize-y rounded-lg border border-line-strong bg-paper-soft px-3.5 py-3 text-[14px] leading-relaxed text-ink placeholder:text-muted focus:border-accent/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:bg-paper-deep/60"
           />
-          <p className="mt-1.5 text-[11.5px] text-muted">
-            评分按要点覆盖度计算，建议 3–5 句话，覆盖到关键术语。
-          </p>
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-muted">
+            <span>评分按要点覆盖度计算，建议 3–5 句话，覆盖到关键术语。</span>
+            <span className="num shrink-0">{charCount} 字</span>
+          </div>
         </div>
       );
+    }
   }
 }
 
@@ -294,24 +297,32 @@ export function AnswerFeedback({
     ? (feedback.rubric_hits as { point: string; hit: boolean; comment?: string }[])
     : [];
   const tag = typeof feedback.error_tag === "string" ? feedback.error_tag : "";
+  const note = feedbackText(feedback);
   const correct = correctKeys(question);
+  const isPending =
+    answer.is_correct === null || (answer.score === null && answer.grading_source === "pending");
 
   return (
     <div className="mt-5 space-y-4 rounded-md border border-line bg-paper-deep/40 p-4">
       <div className="flex flex-wrap items-center gap-2">
         {answer.needs_review ? (
           <Badge tone="gold">待人工评分</Badge>
+        ) : isPending ? (
+          <Badge tone="gold">待评分</Badge>
         ) : answer.is_correct ? (
           <Badge tone="jade">作答正确</Badge>
         ) : (
           <Badge tone="danger">作答有误</Badge>
         )}
-        <span className="num text-[12px] text-muted">
-          得分 {answer.score === null ? "—" : formatNumber(answer.score)} / {formatNumber(question.points)}
-        </span>
+        {answer.score !== null || isPending || answer.needs_review ? (
+          <span className="num text-[12px] text-muted">
+            得分 {answer.score === null ? "—" : formatNumber(answer.score)} / {formatNumber(question.points)}
+          </span>
+        ) : null}
         {answer.grading_source === "fallback" ? (
           <span className="text-[11.5px] text-muted">AI 判分未完成</span>
         ) : null}
+        {answer.grading_source === "manual" && <Badge tone="neutral">人工评分</Badge>}
         {tag ? <Badge tone="gold">归因：{tag}</Badge> : null}
       </div>
 
@@ -319,13 +330,13 @@ export function AnswerFeedback({
         <div>
           <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">你的作答</p>
           <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-soft">
-            {studentAnswerText(question, answer.response)}
+            <MathText text={studentAnswerText(question, answer.response)} />
           </p>
         </div>
         <div>
           <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">参考答案</p>
           <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-soft">
-            {correct.length > 0 || question.answer ? renderCorrect(question) : "—"}
+            <MathText text={correct.length > 0 || question.answer ? renderCorrect(question) : "—"} />
           </p>
         </div>
       </div>
@@ -343,8 +354,13 @@ export function AnswerFeedback({
                   )}
                 />
                 <span className={hit.hit ? "text-ink-soft" : "text-muted"}>
-                  {hit.point}
-                  {hit.comment ? <span className="text-muted"> · {hit.comment}</span> : null}
+                  <MathText text={hit.point} />
+                  {hit.comment ? (
+                    <span className="text-muted">
+                      {" · "}
+                      <MathText text={hit.comment} />
+                    </span>
+                  ) : null}
                 </span>
               </li>
             ))}
@@ -352,9 +368,9 @@ export function AnswerFeedback({
         </div>
       ) : null}
 
-      {typeof feedback.comment === "string" && feedback.comment ? (
-        <p className="rounded border-l-2 border-ink/30 bg-paper-soft px-3 py-2 text-[12.5px] leading-relaxed text-ink-soft">
-          {feedback.comment}
+      {note ? (
+        <p className="rounded-md border-l-2 border-ink/35 bg-paper-soft px-3 py-2 text-[12.5px] leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
+          <MathText text={note} />
         </p>
       ) : null}
 
@@ -362,7 +378,7 @@ export function AnswerFeedback({
         <div>
           <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">解析</p>
           <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-soft">
-            {question.explanation}
+            <MathText text={question.explanation} />
           </p>
         </div>
       ) : null}

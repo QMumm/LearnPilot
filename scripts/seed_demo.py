@@ -121,14 +121,23 @@ def wrong_response(qtype: str, question: dict, answer: dict) -> dict:
     return {"text": "只记得大概，说不清具体机制。"}
 
 
-def clear_learning_state() -> bool:
+def clear_learning_state(subject_id: str) -> bool:
     if not DB_PATH.exists():
         print(f"  （跳过掌握度清理：找不到 {DB_PATH}）")
         return False
     try:
         with sqlite3.connect(DB_PATH) as connection:
-            connection.execute("DELETE FROM mastery")
-            connection.execute("DELETE FROM error_tags")
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("DELETE FROM mastery WHERE subject_id = ?", (subject_id,))
+            connection.execute(
+                "DELETE FROM error_tags WHERE answer_id IN ("
+                "SELECT a.id FROM answers a "
+                "JOIN exam_attempts ea ON ea.id = a.attempt_id "
+                "JOIN exams e ON e.id = ea.exam_id "
+                "WHERE e.subject_id = ?)",
+                (subject_id,),
+            )
+            connection.execute("DELETE FROM review_cards WHERE subject_id = ?", (subject_id,))
             connection.commit()
         return True
     except sqlite3.Error as error:
@@ -142,6 +151,11 @@ def drop_attempt(attempt_id: str) -> bool:
         return False
     try:
         with sqlite3.connect(DB_PATH) as connection:
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute(
+                "DELETE FROM review_cards WHERE source_attempt_id = ?",
+                (attempt_id,),
+            )
             connection.execute(
                 "DELETE FROM error_tags WHERE answer_id IN "
                 "(SELECT id FROM answers WHERE attempt_id = ?)",
@@ -149,6 +163,10 @@ def drop_attempt(attempt_id: str) -> bool:
             )
             connection.execute("DELETE FROM answers WHERE attempt_id = ?", (attempt_id,))
             connection.execute("DELETE FROM exam_attempts WHERE id = ?", (attempt_id,))
+            connection.execute(
+                "DELETE FROM jobs WHERE kind = 'grade_attempt' AND ref_id = ?",
+                (attempt_id,),
+            )
             connection.commit()
         return True
     except sqlite3.Error as error:
@@ -199,7 +217,7 @@ def main() -> int:
     answer_key = {question["id"]: question for question in review["questions"]}
 
     print("→ 清除校准留下的痕迹，按真实水平重新作答")
-    cleared = clear_learning_state()
+    cleared = clear_learning_state(subject_id)
     dropped = drop_attempt(calibration["id"])
     print(f"  掌握度{'已重置' if cleared else '未重置'}；校准作答{'已删除' if dropped else '保留'}")
 

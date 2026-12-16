@@ -5,12 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from .common import ParsedBlock, ParsedDocument, clean_line, heading_title
+from .limits import TextBudget
 
 
 def parse_docx(path: Path) -> ParsedDocument:
     from docx import Document
+    from docx.table import Table
 
     document = Document(str(path))
+    budget = TextBudget()
     blocks: list[ParsedBlock] = []
     heading = ""
     buffer: list[str] = []
@@ -22,8 +25,33 @@ def parse_docx(path: Path) -> ParsedDocument:
             blocks.append(ParsedBlock(text=body, heading=heading))
         buffer = []
 
-    for paragraph in document.paragraphs:
-        text = clean_line(paragraph.text)
+    # Paragraphs and tables share the same body order. Reading them separately
+    # moves every table to the end and attributes it to the final heading.
+    for element in document.iter_inner_content():
+        if isinstance(element, Table):
+            flush()
+            rows: list[str] = []
+            for row in element.rows:
+                # Merged Word cells share an XML element; keep equal text in
+                # distinct cells while emitting each merged cell once per row.
+                seen_tcs: set[int] = set()
+                cells: list[str] = []
+                for cell in row.cells:
+                    tc_id = id(cell._tc)
+                    if tc_id in seen_tcs:
+                        continue
+                    seen_tcs.add(tc_id)
+                    text = clean_line(budget.add(cell.text))
+                    if text:
+                        cells.append(text)
+                if cells:
+                    rows.append(" ｜ ".join(cells))
+            if rows:
+                blocks.append(ParsedBlock(text="\n".join(rows), heading=heading or "表格"))
+            continue
+
+        paragraph = element
+        text = clean_line(budget.add(paragraph.text))
         if not text:
             continue
         style = (getattr(paragraph.style, "name", "") or "").lower()
@@ -37,17 +65,8 @@ def parse_docx(path: Path) -> ParsedDocument:
             flush()
     flush()
 
-    for table in document.tables:
-        rows: list[str] = []
-        for row in table.rows:
-            cells = [clean_line(cell.text) for cell in row.cells]
-            cells = [cell for cell in cells if cell]
-            if cells:
-                rows.append(" ｜ ".join(dict.fromkeys(cells)))
-        if rows:
-            blocks.append(ParsedBlock(text="\n".join(rows), heading=heading or "表格"))
-
     if not blocks:
+        # These paragraphs were already counted above, including headings.
         for paragraph in document.paragraphs:
             text = clean_line(paragraph.text)
             if text:

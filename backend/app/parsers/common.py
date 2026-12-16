@@ -92,11 +92,12 @@ def blocks_from_text(text: str, *, use_headings: bool = True) -> list[ParsedBloc
 
 
 def dedupe_blocks(blocks: list[ParsedBlock]) -> list[ParsedBlock]:
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     kept: list[ParsedBlock] = []
     for block in blocks:
-        key = collapse_ws(block.text)
-        if not key or key in seen:
+        text = collapse_ws(block.text)
+        key = (collapse_ws(block.heading), text)
+        if not text or key in seen:
             continue
         seen.add(key)
         kept.append(block)
@@ -115,6 +116,7 @@ def split_long_text(text: str, limit: int) -> list[str]:
             continue
         if current:
             pieces.append(current)
+            current = ""
         if len(sentence) <= limit:
             current = sentence
         else:

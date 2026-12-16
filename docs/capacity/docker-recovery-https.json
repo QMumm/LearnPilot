@@ -1,0 +1,37 @@
+{
+  "mode": "docker-linux-named-volumes-mock",
+  "transport": "https",
+  "image_tag": "lp-drill-bd2a91e4",
+  "accounts": 4,
+  "verified_uploads": 2,
+  "revoked_sessions": 1,
+  "archive_bytes": 81431,
+  "gateway_version": "v2.10.2",
+  "verified_server_certificate": true,
+  "verified_hsts": true,
+  "verified_secure_cookie": true,
+  "verified_gateway_outage_status": 502,
+  "backup_restore_check_seconds": 2.875,
+  "compose_start_check_seconds": 12.593,
+  "proxy_smoke_passes": 2,
+  "readiness_events": [
+    "readiness_failed",
+    "readiness_recovered"
+  ],
+  "recovery": {
+    "verified": true,
+    "verified_logins": 1,
+    "verified_prior_grades": 1,
+    "resumed_drafts": 1,
+    "verified_new_grades": 1,
+    "verified_manual_reviews": 0,
+    "reparsed_materials": 1,
+    "login_and_identity": {
+      "batch_size": 1,
+      "batches": 1,
+      "p50_ms": 69.44,
+      "p95_ms": 69.44
+    }
+  },
+  "test_volumes_removed": true
+}

@@ -12,13 +12,62 @@ from app.db import db_session
 from app.models import Answer, Exam, ExamAttempt, KnowledgePoint, Mastery, Question, Subject, utcnow
 
 
+def test_review_schedule_validation_and_persistence(client):
+    previous = client.get('/api/settings/review').json()
+    try:
+        valid = {'intervals_days': [2, 5, 10], 'failure_days': 2}
+        assert client.put('/api/settings/review', json=valid).json() == valid
+        assert client.get('/api/settings/review').json() == valid
+        for intervals in ([1, 1, 3], [3, 2, 1], [0, 3, 7], [1, 3, 366], [1, 3], [1.5, 3, 7]):
+            assert client.put('/api/settings/review', json={'intervals_days': intervals}).status_code == 422
+        assert client.get('/api/settings/review').json() == valid
+    finally:
+        client.put('/api/settings/review', json=previous)
+
+
+def test_custom_review_intervals_apply_to_next_answer_without_moving_existing_due(client, make_review_exam, monkeypatch):
+    from datetime import datetime
+    from app.models import ReviewCard
+    from app.services import review
+
+    previous = client.get('/api/settings/review').json()
+    now = datetime(2026, 11, 30, 15, 59, 59)  # 23:59:59 in Shanghai
+    # Freeze collection as well as answering, before the card acquires due_at.
+    monkeypatch.setattr(review, 'utcnow', lambda: now)
+    record = make_review_exam(now=now)
+    card = _cards(client, record)['items'][0]
+    original_due = card['due_at']
+    assert original_due == '2026-11-30T15:59:59Z'
+    try:
+        assert client.put('/api/settings/review', json={'intervals_days': [2, 5, 10], 'failure_days': 4}).status_code == 200
+        assert _cards(client, record)['items'][0]['due_at'] == original_due
+        url = f"/api/reviews/{card['id']}/answer"
+        first = client.post(url, json={'response': {'value': 'A'}, 'expected_review_count': 0})
+        assert first.status_code == 200, first.text
+        assert first.json()['card']['due_at'] == '2026-12-02T15:59:59Z'
+        assert client.post(url, json={'response': {'value': 'A'}, 'expected_review_count': 0}).status_code == 409
+        # Crossing local midnight must not make a future UTC due time eligible.
+        monkeypatch.setattr(review, 'utcnow', lambda: now + timedelta(seconds=1))
+        assert client.post(url, json={'response': {'value': 'A'}, 'expected_review_count': 1}).status_code == 409
+        monkeypatch.setattr(review, 'utcnow', lambda: now + timedelta(days=2) - timedelta(seconds=1))
+        assert client.post(url, json={'response': {'value': 'B'}, 'expected_review_count': 1}).status_code == 409
+        monkeypatch.setattr(review, 'utcnow', lambda: now + timedelta(days=2))
+        wrong = client.post(url, json={'response': {'value': 'B'}, 'expected_review_count': 1})
+        assert wrong.status_code == 200, wrong.text
+        assert wrong.json()['card']['due_at'] == '2026-12-06T15:59:59Z'
+        with db_session() as session:
+            assert session.get(ReviewCard, card['id']).review_count == 2
+    finally:
+        client.put('/api/settings/review', json=previous)
+
+
 @pytest.fixture
 def make_review_exam(client):
     """Small persisted exams keep review regressions independent of AI generation."""
     subject_ids: list[str] = []
 
     def make(*, subject_id=None, status="graded", score=0.0, needs_review=False,
-             grading_source="auto", stem="栈使用哪一种访问顺序？", sync=True, qtype="single"):
+             grading_source="auto", stem="栈使用哪一种访问顺序？", sync=True, qtype="single", now=None):
         with db_session() as session:
             if subject_id is None:
                 subject = Subject(name=f"复习测试-{uuid4().hex[:10]}")
@@ -43,10 +92,10 @@ def make_review_exam(client):
             )
             session.add(question)
             session.flush()
-            now = utcnow()
+            now = now or utcnow()
             attempt = ExamAttempt(
                 exam_id=exam.id, status=status, grading_status="completed" if status == "graded" else "pending",
-                score=score or 0.0, max_score=5.0, submitted_at=now if status != "in_progress" else None,
+                score=score or 0.0, max_score=5.0, started_at=now, submitted_at=now if status != "in_progress" else None,
                 graded_at=now if status == "graded" else None,
             )
             session.add(attempt)
@@ -137,6 +186,60 @@ def test_list_is_scoped_filtered_paginated_and_hides_reference_answers(client, m
     assert found["items"][0]["question"]["id"] == first["question_id"]
     assert _cards(client, first, status="mastered")["total"] == 0
     assert _cards(client, first, query="无匹配文字")["items"] == []
+
+
+@pytest.mark.parametrize("scoped", [True, False])
+def test_knowledge_point_search_does_not_drop_matches_after_twenty(client, make_review_exam, scoped):
+    first = make_review_exam(stem="无关题干")
+    search_term = f"知识点检索-{uuid4().hex[:8]}"
+    with db_session() as session:
+        session.add_all([
+            KnowledgePoint(subject_id=first["subject_id"], name=f"{search_term}-{index}")
+            for index in range(24)
+        ])
+    target = make_review_exam(subject_id=first["subject_id"], stem="应当命中的题干")
+    with db_session() as session:
+        session.get(KnowledgePoint, target["kp_id"]).name = f"{search_term}-最后一个"
+    params = {"status": "all", "query": search_term}
+    if scoped:
+        params["subject_id"] = first["subject_id"]
+    response = client.get("/api/reviews", params=params)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["total"] == 1
+    assert [item["question"]["id"] for item in result["items"]] == [target["question_id"]]
+
+
+def test_review_list_batches_related_record_queries(make_review_exam):
+    from sqlalchemy import event
+
+    from app.db import get_engine
+    from app.services.review import list_reviews
+
+    first = make_review_exam()
+    for index in range(19):
+        make_review_exam(subject_id=first["subject_id"], stem=f"批量查询回归题目 {index + 2}")
+
+    selects: list[str] = []
+
+    def count_select(_connection, _cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects.append(statement)
+
+    engine = get_engine()
+    event.listen(engine, "before_cursor_execute", count_select)
+    try:
+        result = list_reviews(subject_id=first["subject_id"], status="all", page_size=20)
+    finally:
+        event.remove(engine, "before_cursor_execute", count_select)
+
+    assert result["total"] == 20
+    assert len(result["items"]) == 20
+    assert all(item["exam_title"] == "数据结构错题测试卷" for item in result["items"])
+    assert all(item["kp_names"] for item in result["items"])
+    # Stats, filtered total, joined page rows, source answers, and knowledge point names.
+    # This stays constant as the page grows instead of issuing three SELECTs per card.
+    assert len(selects) <= 5, f"expected batched review-list queries, got {len(selects)} SELECTs"
 
 
 def test_repeated_sync_does_not_duplicate_or_reset_review_progress(client, make_review_exam):

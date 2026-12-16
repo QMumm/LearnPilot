@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .common import ParsedBlock, ParsedDocument, blocks_from_text, clean_line
+from .limits import DocumentLimitExceeded, check_char_count, check_page_count
 
 
 def parse_pdf(path: Path) -> ParsedDocument:
@@ -15,9 +16,15 @@ def parse_pdf(path: Path) -> ParsedDocument:
 
         with pdfplumber.open(str(path)) as pdf:
             page_count = len(pdf.pages)
+            check_page_count(page_count)
+            chars = 0
             for page in pdf.pages:
                 text = page.extract_text(layout=False) or page.extract_text() or ""
                 pages.append(text)
+                chars += len(text)
+                check_char_count(chars)
+    except DocumentLimitExceeded:
+        raise
     except Exception:
         pages = []
 
@@ -43,7 +50,17 @@ def _fallback_pages(path: Path) -> list[str]:
         from pypdf import PdfReader  # type: ignore[import-not-found]
 
         reader = PdfReader(str(path))
-        return [(page.extract_text() or "") for page in reader.pages]
+        check_page_count(len(reader.pages))
+        pages = []
+        chars = 0
+        for page in reader.pages:
+            text = page.extract_text() or ""
+            chars += len(text)
+            check_char_count(chars)
+            pages.append(text)
+        return pages
+    except DocumentLimitExceeded:
+        raise
     except Exception:
         return []
 
@@ -59,7 +76,9 @@ def _strip_page_noise(text: str) -> str:
             continue
         if len(line) <= 10 and line.replace("-", "").replace("—", "").strip().isdigit():
             continue
-        if line.startswith(("第 ", "第")) and line.rstrip("页").endswith(("/", "页")):
-            continue
+        if line.startswith(("第 ", "第")) and line.endswith("页"):
+            inner = line[1:-1].strip()
+            if inner.replace("/", "").replace(" ", "").isdigit():
+                continue
         kept.append(line)
     return "\n".join(kept)

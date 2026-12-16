@@ -22,6 +22,7 @@ def main(argv: list[str]) -> int:
         return 1
 
     con = sqlite3.connect(DB)
+    con.execute("PRAGMA foreign_keys = ON")
     cur = con.cursor()
     try:
         open_attempts = [
@@ -33,12 +34,20 @@ def main(argv: list[str]) -> int:
         if open_attempts and not keep:
             marks = ",".join("?" * len(open_attempts))
             cur.execute(
+                f"delete from review_cards where source_attempt_id in ({marks})",
+                open_attempts,
+            )
+            cur.execute(
                 f"delete from error_tags where answer_id in "
                 f"(select id from answers where attempt_id in ({marks}))",
                 open_attempts,
             )
             cur.execute(f"delete from answers where attempt_id in ({marks})", open_attempts)
             cur.execute(f"delete from exam_attempts where id in ({marks})", open_attempts)
+            cur.execute(
+                f"delete from jobs where kind = 'grade_attempt' and ref_id in ({marks})",
+                open_attempts,
+            )
             con.commit()
             print(f"removed {len(open_attempts)} in-progress attempt(s)")
         elif open_attempts:

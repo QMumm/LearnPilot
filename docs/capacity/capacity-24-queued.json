@@ -1,0 +1,103 @@
+{
+  "mode": "loopback-mock",
+  "users": 24,
+  "rounds": 5,
+  "requests": 264,
+  "burst_seconds": 5.41,
+  "requests_per_second": 48.8,
+  "phases": {
+    "overview": {
+      "requests": 120,
+      "status": {
+        "200": 120
+      },
+      "p50_ms": 361.28,
+      "p95_ms": 767.11,
+      "p99_ms": 807.86
+    },
+    "save": {
+      "requests": 120,
+      "status": {
+        "200": 120
+      },
+      "p50_ms": 240.81,
+      "p95_ms": 338.93,
+      "p99_ms": 355.99
+    },
+    "submit": {
+      "requests": 24,
+      "status": {
+        "200": 24
+      },
+      "p50_ms": 380.65,
+      "p95_ms": 659.46,
+      "p99_ms": 659.7
+    }
+  },
+  "verified_last_answers": 24,
+  "verified_grades": 24,
+  "submit_to_verified_seconds": 2.859,
+  "capacity": {
+    "uptime_seconds": 23,
+    "exam_write_backlog": 24,
+    "exam_write_wait_ms": 2000,
+    "lanes": {
+      "general": {
+        "active": 0,
+        "peak": 24,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 183,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "limit": 24
+      },
+      "exam_write": {
+        "active": 0,
+        "peak": 12,
+        "waiting": 0,
+        "delayed": 72,
+        "completed": 144,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "limit": 12
+      },
+      "upload": {
+        "active": 0,
+        "peak": 0,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 0,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "limit": 2
+      },
+      "expensive": {
+        "active": 0,
+        "peak": 1,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 24,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "limit": 4
+      },
+      "stream": {
+        "active": 0,
+        "peak": 0,
+        "waiting": 0,
+        "delayed": 0,
+        "completed": 0,
+        "rejected": 0,
+        "errors_5xx": 0,
+        "slow": 0,
+        "limit": 48
+      }
+    }
+  },
+  "passed": true
+}

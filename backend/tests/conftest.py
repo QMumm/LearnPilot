@@ -37,4 +37,7 @@ def subject_id(client) -> str:
 
 
 def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001
+    from app.db import reset_engine
+
+    reset_engine()
     shutil.rmtree(_TMP, ignore_errors=True)
