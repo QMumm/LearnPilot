@@ -207,9 +207,10 @@ test("延迟的旧作答读取不会覆盖已保存的新答案缓存", async ({
   const sidebarExams = () => page.getByRole("navigation", { name: "主导航", exact: true })
     .getByRole("link", { name: "试卷", exact: true });
   try {
+    // Install before navigation so React Query's initial timestamps use the controlled clock.
+    await page.clock.install();
     await page.goto(fixture.play);
     await expect(page.getByRole("textbox")).toBeVisible();
-    await page.clock.install();
     await sidebarExams().click();
     await expect(page).toHaveURL(/\/exams$/);
     // Make the cached attempt stale, then hold its background refetch at the old value.

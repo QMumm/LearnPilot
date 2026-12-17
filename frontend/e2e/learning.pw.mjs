@@ -46,11 +46,14 @@ test("扫描 PDF 校对稿可跨页保存，手机上确认后才可出题", asy
   const local = process.platform === "win32" ? "../backend/.venv/Scripts/python.exe" : "../backend/.venv/bin/python";
   const pdf = execFileSync(process.env.E2E_PYTHON || (existsSync(local) ? local : "python"), ["-c", `
 import sys
+from io import BytesIO
 from PIL import Image, ImageDraw, ImageFont
 first = Image.new('RGB', (1400, 400), 'white')
 blank = first.copy()
 ImageDraw.Draw(first).text((60, 100), 'Review study plan 2026', fill='black', font=ImageFont.load_default(size=72))
-first.save(sys.stdout.buffer, 'PDF', save_all=True, append_images=[blank], resolution=180)
+pdf = BytesIO()
+first.save(pdf, 'PDF', save_all=True, append_images=[blank], resolution=180)
+sys.stdout.buffer.write(pdf.getvalue())
 `]);
   const upload = await request.post("/api/materials", { multipart: {
     subject_id: subject.id, files: { name: "scans.pdf", mimeType: "application/pdf", buffer: pdf },

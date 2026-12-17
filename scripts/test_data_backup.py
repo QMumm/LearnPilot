@@ -192,6 +192,10 @@ class LegacyUpgradeTests(unittest.TestCase):
             self._run_app(legacy_code, original, LEGACY_SEED)
             original_db = original / "learnpilot.db"
             before = self._records(original_db)
+            with closing(sqlite3.connect(original_db)) as connection:
+                original_stored_path = connection.execute(
+                    "SELECT stored_path FROM materials WHERE id='legacy-material'"
+                ).fetchone()[0]
             self.assertNotIn("alembic_version", before["columns"])
             self.assertNotIn("lease_until", before["columns"]["jobs"])
             self.assertTrue(all(before["rows"].values()), "Every historical table must contain synthetic data")
@@ -245,7 +249,7 @@ db.get_engine().dispose()
             self.assertEqual(self._records(original_db), before)
             with closing(sqlite3.connect(original_db)) as connection:
                 self.assertEqual(connection.execute("SELECT stored_path FROM materials").fetchone()[0],
-                                 str(original / "uploads" / "旧版资料.txt"))
+                                 original_stored_path)
             self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), archive_hash)
 
 
