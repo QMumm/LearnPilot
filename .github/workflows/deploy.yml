@@ -20,9 +20,9 @@ jobs:
       RESTORED_DATA_DIR: ${{ github.workspace }}/backups/restored-data
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Create separate synthetic administrator and learner secrets
@@ -105,7 +105,7 @@ jobs:
           docker pull caddy:2.10-alpine
           python -u scripts/docker_recovery.py --tag ci --https --output logs/docker-recovery-https.json
       - name: Upload the HTTPS recovery report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: docker-recovery-https
           path: logs/docker-recovery-https.json

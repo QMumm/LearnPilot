@@ -19,9 +19,9 @@ jobs:
         working-directory: backend
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -60,7 +60,7 @@ jobs:
         run: python scripts/capacity_baseline.py --users 3 --readers 1 --questions 2 --duration-seconds 12 --interval-ms 4000 --window-seconds 3 --producers 1 --with-files --history-weeks 2 --verify-restart --restart-batch-size 2 --output logs/capacity-timed-ci.json
       - name: Save local capacity measurements
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: capacity-${{ matrix.os }}
           path: |
@@ -78,7 +78,7 @@ jobs:
           python scripts/pdf_baseline.py --output-dir logs/pdf-baseline-ci
       - name: Upload PDF layout failure diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pdf-layout-diagnostics-${{ matrix.os }}
           path: logs/pdf-baseline-ci
@@ -100,9 +100,9 @@ jobs:
         working-directory: frontend
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -120,9 +120,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -132,7 +132,7 @@ jobs:
       - name: Install offline recognition engine and language packs
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -150,7 +150,7 @@ jobs:
         run: npm run test:e2e
       - name: Upload browser failure diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-diagnostics
           path: |
