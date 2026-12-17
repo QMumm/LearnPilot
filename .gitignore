@@ -33,3 +33,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Local-only development and review documents
+/local_docs/
