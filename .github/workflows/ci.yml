@@ -44,7 +44,7 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
-          python scripts/history_baseline.py --weeks 8 --repeats 2 --cache-mb 0 --compare docs/capacity/history-before.json --output logs/history-replay-ci.json
+          python scripts/history_baseline.py --weeks 8 --repeats 2 --cache-mb 0 --compare backend/tests/fixtures/history-before.json --output logs/history-replay-ci.json
           python scripts/history_baseline.py --weeks 8 --repeats 2 --compare logs/history-replay-ci.json --output logs/history-ci.json
       - name: Verify synchronized autosave, grading, report reads and offline restore
         working-directory: .
